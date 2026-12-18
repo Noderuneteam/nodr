@@ -1,0 +1,83 @@
+---
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import { DOCS } from "../lib/site";
+import Base from "./Base.astro";
+
+const { frontmatter, headings = [] } = Astro.props;
+const path = Astro.url.pathname.replace(/\/$/, "");
+const at = DOCS.findIndex((d) => d.href === path);
+const groups = [...new Set(DOCS.map((d) => d.group))];
+const parts = headings.filter((h: { depth: number }) => h.depth === 2);
+const prev = DOCS[at - 1];
+const next = DOCS[at + 1];
+---
+
+<Base title={`${frontmatter.title}: Noderune docs`} description={frontmatter.description} share="docs">
+  <Header />
+  <div class="docs">
+    <aside>
+      <details class="docs-nav" open>
+        <summary>All guides</summary>
+        <nav aria-label="Guides">
+          {groups.map((g) => (
+            <div>
+              <p>{g}</p>
+              {DOCS.filter((d) => d.group === g).map((d) => (
+                <a href={d.href} aria-current={d.href === path ? "page" : undefined}>
+                  {d.title}
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+      </details>
+    </aside>
+    <main id="main" class="prose">
+      <h1>{frontmatter.title}</h1>
+      <p class="prose-lead">{frontmatter.description}</p>
+      <slot />
+      <nav class="turn" aria-label="More guides">
+        {prev && (
+          <a href={prev.href} rel="prev">
+            <span>Previous</span>
+            {prev.title}
+          </a>
+        )}
+        {next && (
+          <a href={next.href} rel="next">
+            <span>Next</span>
+            {next.title}
+          </a>
+        )}
+      </nav>
+    </main>
+    {parts.length > 2 && (
+      <nav class="onpage" aria-label="On this page">
+        <p>On this page</p>
+        {parts.map((h: { slug: string; text: string }) => (
+          <a href={`#${h.slug}`}>{h.text}</a>
+        ))}
+      </nav>
+    )}
+  </div>
+  <Footer />
+</Base>
+
+<script>
+  // On a phone the list of guides starts closed, so the guide itself comes first.
+  if (matchMedia("(max-width: 60rem)").matches) document.querySelector(".docs-nav")?.removeAttribute("open");
+  const links = new Map(
+    [...document.querySelectorAll<HTMLAnchorElement>(".onpage a")].map((a) => [a.hash.slice(1), a]),
+  );
+  const io = new IntersectionObserver(
+    (entries) =>
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        links.forEach((a) => a.removeAttribute("aria-current"));
+        links.get(e.target.id)?.setAttribute("aria-current", "true");
+      }),
+    { rootMargin: "0px 0px -70% 0px" },
+  );
+  document.querySelectorAll(".prose h2[id]").forEach((h) => io.observe(h));
+</script>

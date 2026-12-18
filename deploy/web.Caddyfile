@@ -1,0 +1,84 @@
+# The site: static pages from web/dist, and /api passed on to the API container.
+# Runs inside the Noderune project only. TLS belongs to the host's public proxy in front of it.
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		# Only a proxy on this host can reach the port, so its X-Forwarded-For is believed.
+		trusted_proxies static private_ranges
+		trusted_proxies_strict
+	}
+}
+
+(guarded) {
+	header {
+		# Browsers that came once over HTTPS never try plain HTTP again. This host name only, not its subdomains.
+		Strict-Transport-Security "max-age=31536000"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.web3modal.org https://*.walletconnect.com; font-src 'self' data:; connect-src 'self' https://*.walletconnect.org wss://*.walletconnect.org https://*.walletconnect.com wss://*.walletconnect.com https://api.web3modal.org https://rpc.mainnet.chain.robinhood.com; frame-src https://verify.walletconnect.org https://verify.walletconnect.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+:8080 {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8810 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	# The owner's page. The API says who is one; for everyone else there is no such page.
+	@owner path /admin /admin/* /admin.html
+	handle @owner {
+		root * /srv/dist
+		import guarded
+		reverse_proxy api:8810 {
+			method GET
+			rewrite /api/v1/admin/gate
+			header_up X-Forwarded-For {client_ip}
+			@yes status 204
+			# Only the owner's answer carries these: on a refusal they would give the page away.
+			handle_response @yes {
+				header Cache-Control no-store
+				header X-Robots-Tag "noindex, nofollow"
+				rewrite * /admin/index.html
+				file_server
+			}
+			handle_response {
+				error 404
+			}
+		}
+	}
+
+	handle {
+		root * /srv/dist
+		import guarded
+		# Names under _astro change with their content; everything else is asked for again.
+		@pages not path /_astro/*
+		header @pages Cache-Control no-cache
+		header /_astro/* Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} {path}/index.html
+		# However the address is spelled, the owner's page never leaves through here.
+		file_server {
+			hide /srv/dist/admin
+		}
+	}
+
+	# Only for pages: the API answers its own errors.
+	handle_errors {
+		root * /srv/dist
+		import guarded
+		header Cache-Control no-cache
+		@missing expression {err.status_code} == 404
+		handle @missing {
+			rewrite * /404.html
+			file_server
+		}
+	}
+}

@@ -1,0 +1,66 @@
+<div class="passport">
+  <div class="passport-top">
+    <canvas id="portrait" class="seal" aria-hidden="true"></canvas>
+    <dl>
+      <div>
+        <dt>Name</dt>
+        <dd data-live="ai-model">Gemma 4 31B in a verified enclave</dd>
+      </div>
+      <div>
+        <dt>Software</dt>
+        <dd data-live="ai-release">gateway-stable-2026-12-07</dd>
+      </div>
+      <div>
+        <dt>Last inspected</dt>
+        <dd data-live="ai-time">18 December 2026</dd>
+      </div>
+    </dl>
+  </div>
+  <p class="mrz" data-live="ai-hash" translate="no">
+    86024c7ab23ad594a0dd03dbb89868e028b048f6819f6863c03c7f15acefacc1
+  </p>
+  <p class="passport-note">
+    The seal is drawn from the software’s fingerprint. Different software, different seal.
+  </p>
+</div>
+
+<script>
+  import { load } from "../scripts/live";
+  import { drawSeal } from "../scripts/seal";
+
+  const slot = (name: string) => document.querySelector<HTMLElement>(`[data-live="${name}"]`);
+  const set = (name: string, text: string) => {
+    const el = slot(name);
+    if (el) el.textContent = text;
+  };
+  let hash = slot("ai-hash")?.textContent?.trim() ?? "";
+
+  // A seal for the software that answers, fully determined by its fingerprint.
+  let stop = () => {};
+  function drawPortrait() {
+    const canvas = document.querySelector<HTMLCanvasElement>("#portrait");
+    stop();
+    if (canvas) stop = drawSeal(canvas, hash);
+  }
+  drawPortrait();
+
+  interface Papers {
+    provider: string;
+    attestation: { release: string; composeHash: string; verifiedAt: string } | null;
+  }
+  void load<Papers>("ai/attestation").then((r) => {
+    if (!r) return;
+    if (!r.attestation) return set("ai-time", "Not verified right now, so the AI is off");
+    hash = r.attestation.composeHash;
+    set("ai-model", r.provider);
+    set("ai-release", r.attestation.release);
+    set(
+      "ai-time",
+      new Date(r.attestation.verifiedAt).toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short" }),
+    );
+    const print = slot("ai-hash");
+    if (print?.dataset["full"]) print.dataset["full"] = hash;
+    else if (print) print.textContent = hash;
+    drawPortrait();
+  });
+</script>

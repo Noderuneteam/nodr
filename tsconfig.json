@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "composite": false,
+    "declaration": false,
+    "types": ["node"]
+  },
+  "include": ["packages/*/src/**/*.ts", "workers/src/**/*.ts", "apps/*/src/**/*.ts"]
+}

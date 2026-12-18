@@ -1,0 +1,111 @@
+---
+import Report from "../components/Report";
+import TamperDemo from "../components/TamperDemo";
+import Tool from "../layouts/Tool.astro";
+---
+
+<Tool
+  share="threat-list"
+  title="Threat list: Noderune"
+  description="Report a scam on Robinhood Chain. Once it is verified, every check on Noderune blocks it, and anyone can prove the list was not edited."
+  heading="Got scammed? Spoil it for the scammer."
+  lead="Report the address, link or transaction that hit you. Once it is verified, every check on Noderune blocks it, for everyone."
+  plate="whorl"
+  inks="list"
+  guide={{ href: "/docs/report", label: "How to write a report that gets listed" }}
+>
+  <section class="stack" id="try">
+    <h2>Report it while you still have the link</h2>
+    <Report client:load />
+  </section>
+
+  <section class="split">
+    <div>
+      <h2>Go on, tamper with it</h2>
+      <p>
+        A blocklist is only worth trusting if its owner can’t quietly change it. Ours has one fingerprint for
+        the whole list. Edit a name below, even by one letter.
+      </p>
+      <p>The entries are made up. The maths is the same code that seals the real list.</p>
+    </div>
+    <TamperDemo client:visible />
+  </section>
+
+  <section class="split" id="steps">
+    <div>
+      <h2>From your bad day to everyone’s warning</h2>
+      <p>
+        <strong>It can’t be used as a weapon.</strong> Anyone can send a report, including someone who just
+        wants to hurt a rival. So the machines never put shared contracts like USDG, swap routers or Permit2
+        forward for listing, and a transaction that looks like an ordinary trade is never treated as proof of
+        theft.
+      </p>
+    </div>
+    <ol class="relay">
+      <li>
+        <strong>You report it</strong>
+        <span>You sign in with your wallet, paste what hit you and say what happened.</span>
+      </li>
+      <li>
+        <strong>Machines check it</strong>
+        <span>
+          For a transaction, they look for someone else moving your assets with nothing coming back.
+        </span>
+      </li>
+      <li>
+        <strong>AI argues back</strong>
+        <span>It says whether the facts fit the story. It can’t add anything to the list.</span>
+      </li>
+      <li>
+        <strong>A person decides</strong>
+        <span>
+          They name exactly what goes on the list, and why. You can follow the status of your report.
+        </span>
+      </li>
+    </ol>
+  </section>
+
+  <section class="how">
+    <h2>What makes a strong report</h2>
+    <ol class="waits">
+      <li>
+        <strong>The transaction hash.</strong> It beats everything else, because the chain itself shows who
+        took what.
+      </li>
+      <li>
+        <strong>The link you clicked.</strong> The full one, not just the name of the site.
+      </li>
+      <li>
+        <strong>One sentence on how it reached you.</strong> A DM, a search ad, a reply under a post.
+      </li>
+      <li>
+        <strong>Never your recovery phrase.</strong> Nobody needs it to look into this, and anyone who asks
+        for it is the next scammer.
+      </li>
+    </ol>
+  </section>
+
+  <section class="plain">
+    <h2>Where the proof lives</h2>
+    <div>
+      <p>
+        Two lists do the work. A link is looked up in MetaMask’s public list of more than 127,000 phishing
+        sites, and in our own, which holds only what users here reported and a person confirmed. The proof
+        below is for ours.
+      </p>
+      <p>
+        You can download the list, rebuild its fingerprint yourself and compare. Every version is kept, so an
+        entry can’t disappear without a trace.
+      </p>
+      <p>
+        Publishing each fingerprint on Robinhood Chain is built and tested, but not switched on yet. Until
+        then you are comparing against our server, and we’d rather say so than let you assume more.
+      </p>
+      <p>
+        <a class="more" href="/docs/verify">
+          Check our proofs
+        </a>
+      </p>
+    </div>
+  </section>
+</Tool>

@@ -1,0 +1,27 @@
+{
+  "name": "@noderune/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts"
+  },
+  "dependencies": {
+    "@noderune/chain": "*",
+    "@noderune/core": "*",
+    "@noderune/db": "*",
+    "@hono/node-server": "^2.1.13",
+    "hono": "^4.13.27",
+    "viem": "^2.21.0",
+    "zod": "^4.6.7",
+    "@noderune/security": "*",
+    "@noderune/immunity": "*",
+    "@noderune/ai": "*",
+    "@noderune/privacy": "*",
+    "@noderune/compute": "*"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.15"
+  }
+}

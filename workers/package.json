@@ -1,0 +1,28 @@
+{
+  "name": "@noderune/workers",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "payments-watcher": "tsx src/payments/watcher-cli.ts",
+    "settler": "tsx src/payments/settler-cli.ts"
+  },
+  "dependencies": {
+    "@noderune/chain": "*",
+    "@noderune/core": "*",
+    "@noderune/db": "*",
+    "viem": "^2.21.0",
+    "zod": "^4.6.7",
+    "@noderune/immunity": "*",
+    "@noderune/security": "*",
+    "@noderune/ai": "*",
+    "@noderune/privacy": "*",
+    "@noderune/compute": "*"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.15"
+  }
+}

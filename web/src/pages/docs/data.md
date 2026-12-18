@@ -1,0 +1,30 @@
+---
+layout: ../../layouts/Docs.astro
+title: "What we keep"
+description: "The short list of what Noderune stores, and what it doesn’t."
+---
+
+## Without an account
+
+| You do this                        | What we store                                                                                                                                                                                                                                                     |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Run a check                        | Nothing in our database. The server sees your request while it answers, and uses your network address to limit abuse                                                                                                                                              |
+| Paste a recovery phrase by mistake | Nothing. Your browser stops it before it is sent                                                                                                                                                                                                                  |
+| Switch between night and dawn      | Your choice, in your own browser                                                                                                                                                                                                                                  |
+| Connect a wallet                   | Nothing on our side until you sign in. Your browser remembers the address. A wallet installed in this browser connects directly. One on your phone connects through WalletConnect, which sees your network address, your public address and which wallet you pick |
+
+## With an account
+
+| You do this                            | What we store                                                                                                          |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Sign in                                | Your public address, the session and the name of your browser. We keep a hash of the session token, not the token      |
+| Add funds or rent                      | Payments, balance changes and rentals, including your public SSH key                                                   |
+| Report a scam                          | The report, your note and your address                                                                                 |
+| Ask the AI                             | We don’t store your question                                                                                           |
+| Run Footprint                          | Neither the wallets you enter nor the report is saved. The report stays in memory for a short while so you can read it |
+| Turn on **Keep it ready** in Footprint | The USDG and WETH transfers of your own wallet, until you switch it off                                                |
+| Use stealth addresses                  | Public records from the chain. Your keys stay in your browser                                                          |
+
+## What we can’t promise
+
+To read the chain, our server asks other computers. Those see which address or transaction is being looked up, though not who asked. And what you do on Robinhood Chain is public, whatever we store.

@@ -1,0 +1,17 @@
+---
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Owner from "../components/Owner";
+import Base from "../layouts/Base.astro";
+// The web server hands this page to signed-in owners only, and the API checks them again for every figure and
+// button on it. See deploy/web.Caddyfile and the gate in apps/api/src/app.ts.
+---
+
+<Base title="Owner: Noderune" description="For the owner of Noderune." hidden>
+  <Header />
+  <main id="main" class="tool account owner">
+    <h1>Owner</h1>
+    <Owner client:load />
+  </main>
+  <Footer />
+</Base>

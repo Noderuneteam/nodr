@@ -1,0 +1,85 @@
+---
+import Passport from "../components/Passport.astro";
+import RedactDemo from "../components/RedactDemo";
+import Scan from "../components/Scan";
+import Tool from "../layouts/Tool.astro";
+---
+
+<Tool
+  share="ai"
+  title="Private AI: Noderune"
+  description="Paste a suspicious message and get a plain second opinion from an AI whose machine and software are verified before your question is sent."
+  heading="An AI you don’t have to take on trust"
+  lead="Paste the message you’re unsure about and get a plain second opinion. Before your question goes anywhere, Noderune checks the machine that will answer it."
+  plate="portrait"
+  inks="ai"
+  guide={{ href: "/docs/ai", label: "What to ask, and what not to" }}
+>
+  <section id="try" class="stack">
+    <h2>Got a message that feels off?</h2>
+    <Scan client:load />
+  </section>
+
+  <section class="stack">
+    <h2>What you paste is not what it gets</h2>
+    <RedactDemo client:visible />
+  </section>
+
+  <section class="ai">
+    <Passport />
+    <div class="ai-text">
+      <h2>It shows its papers first</h2>
+      <p>
+        Most AI services ask you to believe a privacy policy. Here there is something to check: a report about
+        the machine, signed by its Intel processor, that says which software is running.
+      </p>
+      <p>
+        These are the papers of the machine Noderune uses right now. If the software changes to something we
+        haven’t reviewed, the fingerprint changes, and the AI stops answering until we have.
+      </p>
+    </div>
+  </section>
+
+  <section class="how">
+    <h2>Four things must pass, or it stays silent</h2>
+    <ol class="waits">
+      <li>
+        <strong>The machine is genuine.</strong> Intel’s signature has to verify, on a report made for our
+        question. We ask for a new one every hour.
+      </li>
+      <li>
+        <strong>The software is known.</strong> Its fingerprint must match a release we have inspected.
+      </li>
+      <li>
+        <strong>The line ends inside.</strong> The encrypted connection has to finish in that same machine,
+        not somewhere in front of it.
+      </li>
+      <li>
+        <strong>The answer comes with a receipt.</strong> Signed by the machine, and naming the model that
+        wrote it.
+      </li>
+    </ol>
+    <p class="aside">
+      If one of them fails, you get the checker’s answer without the AI. You never get an unverified one.
+    </p>
+  </section>
+
+  <section class="plain">
+    <h2>It can talk. It can’t vote.</h2>
+    <div>
+      <p>
+        The AI explains a verdict in everyday words, points at the odd part of a message, and can answer in
+        English or Indonesian. It cannot turn a BLOCK into an ALLOW, whatever a scammer writes to trick it.
+      </p>
+      <p>
+        That is on purpose. Anything that reads messages can be fooled by messages, so the decision stays with
+        fixed rules.
+      </p>
+      <p>
+        <a class="more" href="/docs/verify">
+          Check the papers yourself
+        </a>
+      </p>
+    </div>
+  </section>
+</Tool>

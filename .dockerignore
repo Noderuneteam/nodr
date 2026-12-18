@@ -1,0 +1,14 @@
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+**/*.test.ts
+.git
+.env
+.env.*
+deploy/*.env
+*.pem
+*.key
+contracts
+scripts
+web

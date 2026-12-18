@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/.astro
+**/package-lock.json
+contracts/lib
+contracts/out
+contracts/cache
+contracts/broadcast
+*.sql

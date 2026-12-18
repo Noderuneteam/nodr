@@ -1,0 +1,30 @@
+---
+import { DOCS, TOOLS } from "../lib/site";
+---
+
+<footer class="foot">
+  <nav aria-label="Tools">
+    <p>Tools</p>
+    {TOOLS.map((t) => (
+      <a href={t.href}>{t.name}</a>
+    ))}
+  </nav>
+  <nav aria-label="Docs">
+    <p>Docs</p>
+    {DOCS.filter((d) => d.foot).map((d) => (
+      <a href={d.href}>{d.title}</a>
+    ))}
+  </nav>
+  <div class="small">
+    <p class="about">Noderune is a safety kit for your wallet on Robinhood Chain.</p>
+    <p>
+      Read what a request really does before you sign it. Block the scams other people already reported. Ask
+      an AI that shows its papers first, get paid without showing your balance, and rent a computer for your
+      agent.
+    </p>
+    <button type="button" class="button" id="foot-wallet">
+      Connect wallet
+    </button>
+    <p id="foot-wallet-note" role="status"></p>
+  </div>
+</footer>

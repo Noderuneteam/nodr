@@ -1,0 +1,68 @@
+---
+// One request, read the way a check reads it. Pinned while it plays; without motion it is simply a page section.
+const ZERO = "0".repeat(24);
+const WHO = "c41e7b0a95d3f2686e10ab47d95c3f8802e7b6d1";
+---
+
+<section class="story" id="story">
+  <div class="story-pin">
+    <h2>Your wallet shows you the cover. Look underneath.</h2>
+    <div class="story-bytes code" translate="no" aria-hidden="true">
+      <p>
+        <span data-on="1">095ea7b3</span>
+      </p>
+      <p>
+        <span class="story-zero">{ZERO}</span>
+        <span data-on="2">{WHO}</span>
+      </p>
+      <p>
+        <span data-on="3">{"f".repeat(64)}</span>
+      </p>
+      <i class="story-beam"></i>
+    </div>
+    <canvas class="seal story-seal" aria-hidden="true"></canvas>
+    <ol class="story-say">
+      <li>This is what a request looks like underneath. Most wallets never show you this part.</li>
+      <li>The first eight characters hand someone else the right to move your USDG.</li>
+      <li>This is who gets it. A personal wallet, not an app.</li>
+      <li>This is how much. No limit: everything you hold now, and everything you add later.</li>
+      <li>
+        <b data-mark="block">BLOCK</b>
+        <span>
+          Fixed rules decide, so nobody can talk it into a yes. If a check can’t run, the answer is BLOCK too.{" "}
+          <a class="more" href="/check">
+            See every trick it knows
+          </a>
+        </span>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<script>
+  import { drawSeal } from "../scripts/seal";
+  // The section is five screens tall; how far it has been scrolled decides what is lit.
+  const story = document.querySelector<HTMLElement>(".story");
+  if (story && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const steps = story.querySelectorAll(".story-say li").length;
+    const seal = story.querySelector<HTMLCanvasElement>(".story-seal")!;
+    let wipe: (() => void) | null = null;
+    const read = () => {
+      const r = story.getBoundingClientRect();
+      const k = Math.min(1, Math.max(0, -r.top / Math.max(1, r.height - innerHeight)));
+      const at = Math.min(steps - 1, Math.floor(k * steps * 0.999));
+      story.dataset["at"] = String(at);
+      // The seal is engraved again each time the verdict falls.
+      if (at === steps - 1) wipe ??= drawSeal(seal, "095ea7b3", 1);
+      else {
+        wipe?.();
+        wipe = null;
+      }
+      story.style.setProperty("--p", k.toFixed(4));
+    };
+    story.classList.add("plays");
+    addEventListener("scroll", read, { passive: true });
+    addEventListener("resize", read);
+    read();
+  }
+</script>

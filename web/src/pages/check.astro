@@ -1,0 +1,141 @@
+---
+import Checker from "../components/Checker";
+import Seal from "../components/Seal";
+import Tool from "../layouts/Tool.astro";
+
+const answers = [
+  {
+    word: "BLOCK",
+    mark: "block",
+    means: "A known attack, or a check that could not run.",
+    act: "Close it. Don’t sign to “see what happens”.",
+  },
+  {
+    word: "WARN",
+    mark: "warn",
+    means: "It may be fine, but it gives away something real.",
+    act: "Read what it says. Sign only if that is what you came to do.",
+  },
+  {
+    word: "ALLOW",
+    mark: "allow",
+    means: "No rule was triggered and nothing is known against it.",
+    act: "Check the amount and the address yourself, then decide.",
+  },
+];
+const tricks = [
+  ["“Sign in to continue”", "A Permit2 signature that lets a stranger move your tokens", "BLOCK"],
+  ["“Approve USDG”", "An allowance given to someone’s personal wallet, not to an app", "BLOCK"],
+  ["“Upgrade to a smart account”", "An EIP-7702 delegation that hands over the whole wallet", "BLOCK"],
+  ["“List your NFT”", "An order that gives the item away for nothing", "BLOCK"],
+  ["“Verify on this network”", "A signature that is only good on a different chain", "BLOCK"],
+  ["An address from a message", "A wallet that already robbed someone else, and was reported", "BLOCK"],
+  ["A link to a familiar name", "Non-Latin letters posing as ordinary ones", "WARN"],
+  ["“Approve all”", "Every item in the collection, including ones you buy later", "WARN"],
+  ["“Pay without gas”", "A transfer anyone can submit once you have signed", "WARN"],
+  ["An ordinary swap", "Assets go out and nothing comes back", "WARN"],
+];
+---
+
+<Tool
+  share="check"
+  title="Check before you sign: Noderune"
+  description="Paste a transaction, signature, link or address from Robinhood Chain and read what it really does. Free, no account."
+  heading="Read it before you sign it"
+  lead="Paste a transaction, a signature, a link or an address. You get its plain meaning and one clear answer. Free, with no account and no wallet to connect."
+  plate="rosette"
+  inks="check"
+  guide={{ href: "/docs/check", label: "How to copy a request from your wallet" }}
+>
+  <section class="hero" id="try">
+    <Checker sample client:load />
+  </section>
+
+  <section class="answers">
+    <h2>Three answers. Know what to do with each.</h2>
+    <div class="waits">
+      {answers.map((a) => (
+        <div data-mark={a.mark}>
+          <Seal of={a.word} torn={a.mark === "block" ? 1 : a.mark === "warn" ? 0.35 : 0} client:visible />
+          <h3>{a.word}</h3>
+          <p>{a.means}</p>
+          <p>
+            <strong>{a.act}</strong>
+          </p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section class="tricks">
+    <h2>What they say, and what you’d be signing</h2>
+    <table class="waits">
+      <thead>
+        <tr>
+          <th scope="col">What you’re told</th>
+          <th scope="col">What it does</th>
+          <th scope="col">Answer</th>
+        </tr>
+      </thead>
+      <tbody>
+        {tricks.map(([told, does, word], i) => (
+          <tr style={`--row:${i}`}>
+            <th scope="row">{told}</th>
+            <td>{does}</td>
+            <td data-v={word}>{word}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    <p>
+      <a class="more" href="/docs/findings">
+        Every warning, explained
+      </a>
+    </p>
+  </section>
+
+  <section class="how">
+    <h2>How it reaches an answer</h2>
+    <ol class="waits">
+      <li>
+        <strong>It reads the request itself.</strong> The site’s own description is ignored. Only the data you
+        would be signing counts.
+      </li>
+      <li>
+        <strong>It looks up who benefits.</strong> A personal wallet asking for an allowance is a very
+        different thing from an exchange contract.
+      </li>
+      <li>
+        <strong>It runs it, without sending it.</strong> The transaction is simulated against the live chain,
+        so you see what would leave and what would come back.
+      </li>
+      <li>
+        <strong>It compares names and addresses.</strong> Every address and link is looked up on the threat
+        list, and links are searched for letters that imitate others.
+      </li>
+      <li>
+        <strong>The worst finding wins.</strong> One serious problem means BLOCK, however clean the rest
+        looks. If any step fails to run, that is BLOCK too.
+      </li>
+    </ol>
+  </section>
+
+  <section class="plain">
+    <h2>What it can’t see</h2>
+    <div>
+      <p>
+        A contract can behave well today and badly tomorrow. A scam that started an hour ago has no history.
+        And no tool can tell you whether the person on the other side will keep their word.
+      </p>
+      <p>
+        So ALLOW never means “safe”. It means we looked and found nothing, which is worth a lot more than not
+        looking.
+      </p>
+      <p>
+        <a class="more" href="/docs/limits">
+          What Noderune can’t do
+        </a>
+      </p>
+    </div>
+  </section>
+</Tool>

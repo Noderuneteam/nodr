@@ -1,0 +1,104 @@
+---
+import Mark from "./Mark.astro";
+import { TOOLS } from "../lib/site";
+import metaMask from "../assets/wallets/metaMask.svg?inline";
+import okx from "../assets/wallets/okx.svg?inline";
+import rabby from "../assets/wallets/rabby.svg?inline";
+import rainbow from "../assets/wallets/rainbow.svg?inline";
+import trust from "../assets/wallets/trust.svg?inline";
+import walletConnect from "../assets/wallets/walletConnect.svg?inline";
+
+// Wallets on a phone. The ids are RainbowKit's; "rdns" is what the same wallet calls itself when it is installed.
+const apps = [
+  { id: "metaMask", name: "MetaMask", icon: metaMask, rdns: "io.metamask" },
+  { id: "rabby", name: "Rabby Wallet", icon: rabby, rdns: "io.rabby" },
+  { id: "trust", name: "Trust Wallet", icon: trust, rdns: "com.trustwallet.app" },
+  { id: "okx", name: "OKX Wallet", icon: okx, rdns: "com.okex.wallet" },
+  { id: "rainbow", name: "Rainbow", icon: rainbow, rdns: "me.rainbow" },
+  { id: "walletConnect", name: "WalletConnect", icon: walletConnect, rdns: undefined },
+];
+// Opens the list without any script, for a click that comes before the script.
+const opens = { command: "show-modal", commandfor: "wallet-picker" };
+// The same for closing it: on a slow connection the list is open long before its script is there.
+const closes = { command: "close", commandfor: "wallet-picker" };
+const path = Astro.url.pathname.replace(/\/$/, "") || "/";
+const links = [...TOOLS.map((t) => ({ href: t.href, label: t.name })), { href: "/docs", label: "Docs" }];
+const here = (href: string) =>
+  path === href || (href === "/docs" && path.startsWith("/docs/")) ? "page" : undefined;
+---
+
+<header class="top">
+  <a class="name" href="/">
+    <Mark />
+    Noderune
+  </a>
+  <nav aria-label="Main">
+    {links.map((l) => (
+      <a href={l.href} aria-current={here(l.href)}>
+        {l.label}
+      </a>
+    ))}
+    <a href="/account" data-account aria-current={here("/account")}>
+      Account
+    </a>
+  </nav>
+  <button type="button" class="theme" id="theme" aria-label="Switch between dark and light">
+    <span></span>
+  </button>
+  <div class="wallet" id="wallet">
+    <button type="button" class="wallet-open" data-wallet="open" {...opens}>
+      Connect wallet
+    </button>
+    <div class="wallet-panel" id="wallet-panel" data-wallet="panel" popover aria-label="Your wallet">
+      <code data-wallet="address" translate="no"></code>
+      <p class="wallet-balance" data-wallet="balance" hidden></p>
+      <a class="more" data-wallet="account" href="/account" hidden>
+        Open your account
+      </a>
+      <p data-wallet="note" role="status"></p>
+      <button type="button" class="button" data-wallet="sign">
+        Sign in
+      </button>
+      <button type="button" class="wallet-leave" data-wallet="leave">
+        Disconnect
+      </button>
+    </div>
+  </div>
+  <dialog class="picker" id="wallet-picker" aria-labelledby="wallet-picker-title">
+    <div>
+      <button type="button" class="picker-close" data-pick="close" aria-label="Close" {...closes}></button>
+      <h2 id="wallet-picker-title">Connect a wallet</h2>
+      <section data-pick="mine" hidden>
+        <h3>Installed</h3>
+        <ul data-pick="installed"></ul>
+      </section>
+      <section>
+        <h3>On your phone</h3>
+        <ul>
+          {apps.map((a) => (
+            <li>
+              <button type="button" data-app={a.id} data-rdns={a.rdns}>
+                <img src={a.icon} alt="" width="32" height="32" />
+                {a.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+      <p data-pick="says" role="status"></p>
+    </div>
+  </dialog>
+  <details class="menu">
+    <summary>Menu</summary>
+    <nav aria-label="Menu">
+      <a href="/account" data-account aria-current={here("/account")}>
+        Account
+      </a>
+      {links.map((l) => (
+        <a href={l.href} aria-current={here(l.href)}>
+          {l.label}
+        </a>
+      ))}
+    </nav>
+  </details>
+</header>

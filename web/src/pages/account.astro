@@ -1,0 +1,18 @@
+---
+import Balance from "../components/Balance";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Base from "../layouts/Base.astro";
+---
+
+<Base
+  title="Your account: Noderune"
+  description="Your balance, every tool and what it is doing for you, and every movement of your money."
+>
+  <Header />
+  <main id="main" class="tool account">
+    <h1>Your account</h1>
+    <Balance client:load />
+  </main>
+  <Footer />
+</Base>

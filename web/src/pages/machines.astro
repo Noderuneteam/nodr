@@ -1,0 +1,100 @@
+---
+import CostDemo from "../components/CostDemo";
+import Rent from "../components/Rent";
+import Tool from "../layouts/Tool.astro";
+
+const shell = [
+  ["$ ssh -p 40022 root@203.0.113.7", "in"],
+  ["Welcome to Ubuntu 24.04", "out"],
+  ["$ tmux new -s agent", "in"],
+  ["$ git clone https://git.example/you/agent && cd agent", "in"],
+  ["$ ./run.sh", "in"],
+  ["agent: started, working through 14 tasks", "out"],
+  ["[detached]  now close the laptop", "out"],
+];
+---
+
+<Tool
+  share="machines"
+  title="Machines: Noderune"
+  description="Rent a small Linux box for your agent from 8 cents an hour, or a GPU by the minute. Pay with ETH or USDG on Robinhood Chain."
+  heading="Close the laptop. Your agent keeps working."
+  lead="Rent a small Linux box from 8 cents an hour, or a GPU when the job needs one. Pay from a balance in ETH or USDG. It switches itself off when your time is up."
+  plate="racks"
+  inks="machines"
+  guide={{ href: "/docs/machines", label: "Your first rental, step by step" }}
+>
+  <section id="try" class="stack">
+    <h2>Yours in a few minutes</h2>
+    <Rent client:load />
+  </section>
+
+  <section class="stack">
+    <h2>Work out what it costs before you spend</h2>
+    <CostDemo client:visible />
+  </section>
+
+  <section class="split">
+    <div>
+      <h2>It’s just a computer</h2>
+      <p>
+        You get a clean Linux machine and the root login. No dashboard to learn, no agent framework to adopt.
+        If it runs on Ubuntu, it runs here.
+      </p>
+      <p>
+        Start your job inside <code>tmux</code> and it carries on after you disconnect.
+      </p>
+    </div>
+    <div class="shell waits" aria-label="Example session">
+      {shell.map(([line, kind], i) => (
+        <p class={kind} style={`--row:${i}`}>
+          {line}
+        </p>
+      ))}
+    </div>
+  </section>
+
+  <section class="how">
+    <h2>A bill that can’t run away</h2>
+    <ol class="waits">
+      <li>
+        <strong>You choose the length first.</strong> The full price is set aside from your balance, so you
+        know the most it can cost.
+      </li>
+      <li>
+        <strong>The clock starts when you can log in.</strong> Starting up is on us.
+      </li>
+      <li>
+        <strong>You pay for started minutes.</strong> Stop early and the rest goes back to your balance.
+      </li>
+      <li>
+        <strong>Time up means off.</strong> Extend it while it runs, or let it end. There is no card for a
+        forgotten machine to empty.
+      </li>
+    </ol>
+  </section>
+
+  <section class="plain">
+    <h2>Know this before you rent</h2>
+    <div>
+      <p>
+        <strong>The disk goes with the machine.</strong> When it stops, everything on it is deleted. Push your
+        work somewhere else first.
+      </p>
+      <p>
+        <strong>Don’t put a wallet key with real money on it.</strong> Not on ours, and not on any machine you
+        rent by the minute.
+      </p>
+      <p>
+        <strong>No mining, no attacks, no spam.</strong> Don’t use a machine to break into other computers,
+        flood them or cheat people. We stop one that is.
+      </p>
+      <p>
+        <strong>You can have one machine at a time,</strong> and we aren’t the cheapest place for big GPUs.{" "}
+        <a class="more" href="/#compare">
+          See who is.
+        </a>
+      </p>
+    </div>
+  </section>
+</Tool>

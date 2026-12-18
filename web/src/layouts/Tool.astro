@@ -1,0 +1,50 @@
+---
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Base from "./Base.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  heading: string;
+  lead: string;
+  /** The engraving beside the title, and its inks. */
+  plate: "rosette" | "whorl" | "portrait" | "fan" | "racks";
+  inks: string;
+  guide: { href: string; label: string };
+  share: string;
+  /** Said plainly when a tool cannot be used from the site yet. */
+  status?: string;
+}
+const { title, description, heading, lead, plate, inks, guide, share, status } = Astro.props;
+---
+
+<Base title={title} description={description} share={share}>
+  <div class="stage is-tool">
+    <Header />
+    <section class="banner">
+      <div
+        class="plate"
+        data-plate={plate}
+        data-inks={inks}
+        data-size={{ fan: 0.74, racks: 0.84, portrait: 1 }[plate as string] ?? 1.02}
+        aria-hidden="true"
+      ></div>
+      <h1>{heading}</h1>
+      <p class="lead">{lead}</p>
+      <div class="actions">
+        <a class="button" href="#try">
+          Try it here
+        </a>
+        <a class="more" href={guide.href}>
+          {guide.label}
+        </a>
+      </div>
+      {status && <p class="status-note">{status}</p>}
+    </section>
+  </div>
+  <main id="main" class="rest tool">
+    <slot />
+  </main>
+  <Footer />
+</Base>

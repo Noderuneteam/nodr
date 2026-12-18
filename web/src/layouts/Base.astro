@@ -1,0 +1,86 @@
+---
+import "@fontsource-variable/martian-mono/standard.css";
+import "@fontsource-variable/schibsted-grotesk";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+  /** The picture shown when the page is shared: a file in public/og, without its ending. */
+  share?: string;
+  /** Kept out of search engines. */
+  hidden?: boolean;
+}
+const { title, description, share = "home", hidden = false } = Astro.props;
+const address = new URL(Astro.url.pathname.replace(/\/$/, "") || "/", Astro.site).href;
+const picture = new URL(`/og/${share}.jpg`, Astro.site).href;
+---
+
+<!doctype html>
+<html lang="en" data-theme="night">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#000000" />
+    {hidden && <meta name="robots" content="noindex, nofollow" />}
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Noderune" />
+    <meta property="og:url" content={address} />
+    <meta property="og:image" content={picture} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={title} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={picture} />
+    <link rel="canonical" href={address} />
+    <!-- Here and not in the style sheet: the browser asks before that has been read, and then drops the fade between pages. -->
+    <style is:inline>
+      @media (prefers-reduced-motion: no-preference) {
+        @view-transition {
+          navigation: auto;
+        }
+      }
+    </style>
+    <script is:inline>
+      try {
+        if (localStorage.getItem("theme") === "dawn") document.documentElement.dataset.theme = "dawn";
+        // A connected wallet has a link to its account page in the menu. Known this early, the menu does not jump.
+        if (localStorage.getItem("wallet")) document.documentElement.dataset.wallet = "on";
+        // The fade between pages may be called off by the browser. That is no error.
+        for (const when of ["pageswap", "pagereveal"])
+          addEventListener(when, (e) =>
+            ["ready", "finished"].forEach((p) => e.viewTransition?.[p].catch(() => {})),
+          );
+      } catch {}
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  </head>
+  <body>
+    <a class="skip" href="#main">
+      Skip to content
+    </a>
+    <canvas id="threads" aria-hidden="true"></canvas>
+    <slot />
+    <script>
+      import { startAccount } from "../scripts/account";
+      import { spreadFrom, startMotion } from "../scripts/motion";
+      import { openThreads, setTheme, theme } from "../scripts/scenes";
+
+      const button = document.querySelector<HTMLElement>("#theme");
+      button?.addEventListener("click", () =>
+        spreadFrom(button, () => setTheme(theme() === "night" ? "dawn" : "night")),
+      );
+      openThreads();
+      startMotion();
+      startAccount();
+    </script>
+  </body>
+</html>

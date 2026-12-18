@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`stealth addresses (ERC-5564 scheme 1) > is deterministic for a fixed ephemeral key (locked vector) 1`] = `
+{
+  "ephemeralPublicKey": "0x034f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa",
+  "stealthAddress": "0x1E134021bBc2F6a373aBCe2ec9c9a599d6a27b86",
+  "viewTag": 243,
+}
+`;

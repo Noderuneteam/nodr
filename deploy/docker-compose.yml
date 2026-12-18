@@ -1,0 +1,228 @@
+# Noderune backend: own Postgres, one-shot migrations, API, payment watcher, settler.
+# Shares nothing with other projects on the host: own project name, networks and volume.
+# Only the API and the site publish a port, on loopback unless .env says otherwise (see env.production.example).
+#
+#   cd deploy && docker compose --env-file .env up -d --build
+
+name: noderune
+
+x-app: &app
+  image: noderune-backend:latest
+  # Built once by the migrate service; the other services reuse that local image.
+  pull_policy: never
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER:-noderune}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}@db:5432/${POSTGRES_DB:-noderune}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  networks: [db, egress]
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-noderune}
+      POSTGRES_DB: ${POSTGRES_DB:-noderune}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [db]
+    shm_size: 128mb
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-noderune} -d ${POSTGRES_DB:-noderune}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *logging
+
+  # A checked dump every six hours into ../backup/auto. Balances cannot be rebuilt from the chain
+  # alone, so copy these files off this machine as well. Old dumps are kept until a person clears them.
+  backup:
+    image: postgres:17-alpine
+    user: "70:70"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        umask 077
+        trap 'exit 0' TERM INT
+        while true; do
+          f=/backup/noderune-$$(date -u +%Y%m%dT%H%M%SZ).dump
+          if pg_dump -Fc -f "$$f" && pg_restore -f /dev/null "$$f"; then
+            touch /tmp/last-good
+            echo "backup.done $$f $$(stat -c %s "$$f") bytes"
+            next=21600
+          else
+            echo "backup.failed $$f, trying again in 5 minutes"
+            next=300
+          fi
+          sleep $$next & wait $$!
+        done
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-noderune}
+      PGDATABASE: ${POSTGRES_DB:-noderune}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["../backup/auto:/backup"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [db]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    healthcheck:
+      # 13 hours without a good dump is two missed turns.
+      test: ["CMD-SHELL", "find /tmp/last-good -mmin -780 | grep -q ."]
+      interval: 1m
+      timeout: 10s
+      start_period: 2m
+    restart: unless-stopped
+    logging: *logging
+
+  migrate:
+    <<: *app
+    build: { context: .., dockerfile: Dockerfile }
+    pull_policy: build
+    command: ["node", "--import", "tsx", "packages/db/src/migrate-cli.ts"]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [db]
+    restart: "no"
+
+  api:
+    <<: *app
+    command: ["node", "--import", "tsx", "apps/api/src/server.ts"]
+    # The AI provider key lives only in ai.env (api and immunity). Without it, AI routes
+    # return the rule-engine result alone and reports always go to human review.
+    env_file:
+      - .env
+      - path: ai.env
+        required: false
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-noderune}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-noderune}
+      API_HOST: 0.0.0.0
+      API_PORT: "8810"
+    networks: [db, egress, web]
+    ports:
+      - "${API_PUBLISH_ADDR:-127.0.0.1}:${API_PUBLISH_PORT:-8810}:8810"
+    mem_limit: 384m
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8810/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  watcher:
+    <<: *app
+    command: ["node", "--import", "tsx", "workers/src/payments/watcher-cli.ts"]
+    mem_limit: 256m
+
+  settler:
+    <<: *app
+    command: ["node", "--import", "tsx", "workers/src/payments/settler-cli.ts"]
+    # The gas-paying key lives only in settler.env (chmod 600), never in .env, so the
+    # API and watcher containers never see it.
+    env_file: [.env, settler.env]
+    mem_limit: 256m
+
+  # Pays withdrawals in USDG from its own small wallet. Starts only with COMPOSE_PROFILES=payout
+  # in .env, so an environment without that wallet never runs it.
+  payout:
+    <<: *app
+    profiles: [payout]
+    command: ["node", "--import", "tsx", "workers/src/payments/payout-cli.ts"]
+    # The key lives only in payout.env (chmod 600) and is read by this container alone.
+    env_file:
+      - .env
+      - path: payout.env
+        required: false
+    mem_limit: 192m
+
+  privacy:
+    <<: *app
+    command: ["node", "--import", "tsx", "workers/src/privacy/worker-cli.ts"]
+    mem_limit: 192m
+
+  immunity:
+    <<: *app
+    command: ["node", "--import", "tsx", "workers/src/immunity/worker-cli.ts"]
+    # The ThreatRegistry publisher key lives only in immunity.env. Without the file the
+    # worker still verifies reports and builds roots, but publishes nothing on-chain.
+    env_file:
+      - .env
+      - path: immunity.env
+        required: false
+      - path: ai.env
+        required: false
+    mem_limit: 256m
+
+  compute:
+    <<: *app
+    command: ["node", "--import", "tsx", "workers/src/compute/worker-cli.ts"]
+    # The Runpod API key lives only in compute.env, read by this container alone. The API
+    # never calls the provider: it only writes rental rows that this worker acts on.
+    env_file:
+      - .env
+      - path: compute.env
+        required: false
+    mem_limit: 160m
+
+  # Serves web/dist (built before the deploy) and passes /api to the api service.
+  web:
+    image: caddy:2-alpine
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    user: "1000:1000"
+    environment: { XDG_CONFIG_HOME: /tmp, XDG_DATA_HOME: /tmp }
+    volumes:
+      - ./web.Caddyfile:/etc/caddy/Caddyfile:ro
+      # The parent folder, so that swapping dist for a new build needs no restart.
+      - ../web:/srv:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [web]
+    ports:
+      - "${WEB_PUBLISH_ADDR:-127.0.0.1}:${WEB_PUBLISH_PORT:-8811}:8080"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    # The caddy binary carries this capability and does not start without it.
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+    logging: *logging
+
+networks:
+  db:
+    internal: true
+  egress: {}
+  web: {}
+
+volumes:
+  pgdata: {}

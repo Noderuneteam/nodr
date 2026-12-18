@@ -1,0 +1,83 @@
+---
+import Footprint from "../components/Footprint";
+import FootprintDemo from "../components/FootprintDemo";
+import StealthDemo from "../components/StealthDemo";
+import StealthKit from "../components/StealthKit";
+import Tool from "../layouts/Tool.astro";
+---
+
+<Tool
+  share="privacy"
+  title="Privacy: Noderune"
+  description="Get paid on Robinhood Chain without showing your balance. Make a real stealth address in your browser and see what your wallet already gives away."
+  heading="Let them pay you. Don’t let them read you."
+  lead="Stealth addresses give every payer a fresh address that only you can open. Footprint shows you what your current wallet already gives away."
+  plate="fan"
+  inks="privacy"
+  guide={{ href: "/docs/stealth", label: "How stealth addresses work" }}
+>
+  <section id="try" class="stack">
+    <h2>Share one code. Get a new address every time.</h2>
+    <StealthKit client:load />
+  </section>
+
+  <section class="stack">
+    <h2>See it happen with pretend money</h2>
+    <StealthDemo client:visible />
+  </section>
+
+  <section class="how">
+    <h2>Who does what</h2>
+    <ol class="waits">
+      <li>
+        <strong>You publish one code.</strong> It is made in your browser, and it isn’t an address, so there
+        is no balance to look up.
+      </li>
+      <li>
+        <strong>The payer’s wallet makes an address from it.</strong> Used once, then never again. They send
+        as usual.
+      </li>
+      <li>
+        <strong>A short public note goes with the payment.</strong> It means nothing to anyone except your
+        keys.
+      </li>
+      <li>
+        <strong>Your browser finds what’s yours.</strong> It reads the notes and spots your payments. We never
+        learn which ones they were.
+      </li>
+    </ol>
+  </section>
+
+  <section class="stack" id="footprint">
+    <h2>How much does your wallet say about you?</h2>
+    <p class="wide">
+      Every transfer you ever made is public. Footprint reads your wallet the way a stranger would, scores it
+      from 0 to 100, and shows the evidence and a fix for each point.
+    </p>
+    <Footprint client:visible />
+    <p>
+      <a class="more" href="/docs/footprint">
+        How the score is made
+      </a>
+    </p>
+  </section>
+
+  <section class="stack">
+    <h2>Which habit gives away the most?</h2>
+    <FootprintDemo client:visible />
+  </section>
+
+  <section class="plain">
+    <h2>What this doesn’t hide</h2>
+    <div>
+      <p>
+        Amounts and times stay public. The person paying you knows they paid you. And if you sweep five
+        stealth payments into one wallet, you have just told everyone they belong together.
+      </p>
+      <p>
+        This is about not handing your whole history to everyone you deal with. It isn’t invisibility, and you
+        should doubt anyone who sells you that.
+      </p>
+    </div>
+  </section>
+</Tool>

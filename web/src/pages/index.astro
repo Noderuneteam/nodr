@@ -1,0 +1,312 @@
+---
+import Base from "../layouts/Base.astro";
+import Checker from "../components/Checker";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Lamp from "../components/Lamp";
+import Story from "../components/Story.astro";
+
+// What each project’s own site documented on the date shown under the table.
+const tools = ["Noderune", "Leash", "Agent Wormhole", "Enclaus", "Texel"];
+const compare = [
+  {
+    job: "Made for",
+    cells: [
+      "You, in any browser. Nothing to install or connect.",
+      "Your AI agent, through one MCP link",
+      "AI agents that spend money",
+      "Agents that need a contract checked",
+      "Anyone who needs a GPU",
+    ],
+  },
+  {
+    job: "Reads a request before you sign",
+    cells: [
+      "Yes. Paste it, free, no account",
+      "Yes, for transactions and Permit signatures",
+      "Checks that a payment matches its quote",
+      "Checks contracts, not your signature",
+      "Not its job",
+    ],
+  },
+  {
+    job: "Threat list built from user reports, with public proofs",
+    cells: [
+      "Yes. Anyone can prove an entry",
+      "Not documented",
+      "Not documented",
+      "Not documented",
+      "Not its job",
+    ],
+  },
+  {
+    job: "AI in a sealed machine, checked before every answer",
+    cells: [
+      "Yes. No proof, no answer",
+      "Not documented",
+      "Not documented",
+      "A sealed machine judges bug reports",
+      "Not documented",
+    ],
+  },
+  {
+    job: "Stealth addresses",
+    cells: [
+      "Yes, made in your browser",
+      "Yes, and private sends too",
+      "Not documented",
+      "Not documented",
+      "Not documented",
+    ],
+  },
+  {
+    job: "Rent a machine",
+    cells: [
+      "GPUs, and small CPU boxes from $0.08 an hour",
+      "Not documented",
+      "Not documented",
+      "Not documented",
+      "GPUs, for less than we charge",
+    ],
+  },
+];
+
+const faq = [
+  [
+    "Does an AI decide what is safe?",
+    "No. Fixed rules decide, so the same request always gets the same answer. The AI explains the answer and reads messages you are unsure about.",
+  ],
+  [
+    "What happens when a check cannot run?",
+    "You get BLOCK. Noderune never turns a missing answer into a green light.",
+  ],
+  [
+    "Does ALLOW mean it is safe?",
+    "It means no rule was triggered and nothing is known against it. A new scam can still look clean, so it is a reason to sign with open eyes, not with closed ones.",
+  ],
+  [
+    "Do you ever hold my wallet or my keys?",
+    "No. Checks work without connecting anything. If you do connect, we see your public address and can’t move a cent. Noderune will never ask for a recovery phrase or a private key.",
+  ],
+  [
+    "Do I need a token to use it?",
+    "No. Checks are free. Paid tools run on a prepaid balance you fill with ETH or USDG on Robinhood Chain.",
+  ],
+];
+---
+
+<Base
+  title="Noderune: one bad click shouldn’t work twice"
+  description="Paste a Robinhood Chain transaction, signature, link or address and read what it really does before you sign. Free, no account."
+>
+  <Header />
+  <section class="hero" id="check">
+    <div class="hero-copy">
+      <h1>
+        <span>One bad click</span> <span>shouldn’t work</span> <span>twice.</span>
+      </h1>
+      <p class="lead">
+        Paste what your wallet is asking for and read what it really does. Report a scam, and once it is
+        verified, it stops working on everyone.
+      </p>
+    </div>
+    <Checker client:load />
+    <Lamp client:load />
+    <div
+      class="plate hero-plate"
+      data-plate="rosette"
+      data-inks="check"
+      data-size="1.36"
+      aria-hidden="true"
+    ></div>
+  </section>
+
+  <main id="main" class="rest">
+    <Story />
+
+    <section class="tale" id="list">
+      <div class="plate" data-plate="whorl" data-inks="list" data-size="1.12" aria-hidden="true"></div>
+      <div class="tale-text">
+        <h2>One user gets attacked. Everyone becomes immune.</h2>
+        <ol class="relay">
+          <li>
+            <strong>You report it</strong>
+            <span>The address, the link, or the transaction that hit you.</span>
+          </li>
+          <li>
+            <strong>Machines check it</strong>
+            <span>They look for what you described on the chain itself.</span>
+          </li>
+          <li>
+            <strong>AI argues back</strong>
+            <span>It gives a second opinion. It can’t add anything to the list.</span>
+          </li>
+          <li>
+            <strong>A person decides</strong>
+            <span>From that moment, every check on Noderune blocks it.</span>
+          </li>
+        </ol>
+        <p class="count">
+          <span data-live="known">127,000</span> known phishing sites blocked
+        </p>
+        <p>
+          They come from MetaMask’s public list. A copy sits on our own server, so looking up a link tells
+          nobody else. <span data-live="naming">More than 500 of those sites carry Robinhood’s name.</span>
+        </p>
+        <p data-live="list-note">
+          Reports from Robinhood Chain go on a second list, our own. It is brand new, and the first verified
+          report goes there.
+        </p>
+        <p>
+          Our own list carries one fingerprint. Change a single entry and the fingerprint changes, so anyone
+          can download it and prove we did not quietly edit it.
+        </p>
+        <p class="print" data-live="root" translate="no"></p>
+        <p>
+          <a class="more" href="/threat-list">
+            Try to tamper with a list yourself
+          </a>
+        </p>
+      </div>
+    </section>
+
+    <section class="tale is-flipped" id="ai">
+      <div class="plate" data-plate="portrait" data-inks="ai" data-size="1.16" aria-hidden="true"></div>
+      <div class="tale-text">
+        <h2>An AI that has to show its papers</h2>
+        <p>
+          Paste the DM from “support”, the airdrop post, or a verdict you don’t follow, and get a plain
+          answer. Recovery phrases and private keys are caught before the model sees them.
+        </p>
+        <p>
+          Your question goes to a sealed machine, built so that even its operator cannot look inside. Before
+          anything is sent, our server checks Intel’s signature on that machine and the exact software it
+          runs. No papers, no answer.
+        </p>
+        <p>It explains. It never decides what is safe.</p>
+        <p>
+          <a class="more" href="/ai">
+            See what it is never shown
+          </a>
+        </p>
+      </div>
+    </section>
+
+    <section class="tale" id="privacy">
+      <div class="plate" data-plate="fan" data-inks="privacy" data-size="0.8" aria-hidden="true"></div>
+      <div class="tale-text">
+        <h2>Get paid without showing your balance</h2>
+        <p>
+          Give someone your address and you give them your whole history. With stealth addresses, every
+          payment lands somewhere new that only you can open. The keys are made in your browser and never
+          leave it.
+        </p>
+        <p>
+          <strong>Already used one wallet for everything?</strong> Footprint reads its USDG and WETH transfers
+          the way a stranger would: who funded it, who it pays, and which wallets it ties together.
+        </p>
+        <p class="aside">
+          This keeps payments off your main wallet. It does not make you anonymous: moving the funds back
+          together can still link them.
+        </p>
+        <p>
+          <a class="more" href="/privacy">
+            Make a real stealth address now
+          </a>
+        </p>
+      </div>
+    </section>
+
+    <section class="aside-tool" id="machines">
+      <h2>Also here: a computer for your agent</h2>
+      <div>
+        <p>
+          A small Linux box from 8 cents an hour, or a GPU when the job needs one. It bills by the minute and
+          switches itself off when your time is up.
+        </p>
+        <p>
+          <a class="more" href="/machines">
+            See the machines and what they cost
+          </a>
+        </p>
+      </div>
+    </section>
+
+    <section class="compare sheet" id="compare">
+      <h2>Others guard your agent. Noderune guards you.</h2>
+      <div class="scroll" tabindex="0" role="region" aria-label="Comparison table">
+        <table>
+          <thead>
+            <tr>
+              <td></td>
+              {tools.map((t) => (
+                <th scope="col">{t}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {compare.map((row, i) => (
+              <tr style={`--row:${i + 1}`}>
+                <th scope="row">{row.job}</th>
+                {row.cells.map((c, i) => (
+                  <td data-tool={tools[i]}>{c}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="faq">
+      <h2>Fair questions</h2>
+      <div>
+        {faq.map(([q, a]) => (
+          <details>
+            <summary>{q}</summary>
+            <p>{a}</p>
+          </details>
+        ))}
+      </div>
+    </section>
+
+    <section class="close">
+      <div class="plate" data-plate="rosette" data-inks="check" data-size="1.1" aria-hidden="true"></div>
+      <div class="close-copy">
+        <h2>Got a request open right now?</h2>
+        <a class="button" href="#check">
+          Check it before you sign
+        </a>
+      </div>
+    </section>
+  </main>
+  <Footer />
+</Base>
+
+<script>
+  import { load } from "../scripts/live";
+
+  // Replaces the built-in figures with live ones. If a call fails, the built-in text stays.
+  const slot = (name: string) => document.querySelector<HTMLElement>(`[data-live="${name}"]`);
+  const set = (name: string, text: string) => {
+    const el = slot(name);
+    if (el) el.textContent = text;
+  };
+  type Root = { root: string; leafCount: number } | null;
+  void load<{ latest: Root }>("threats/root").then((r) => {
+    const n = r?.latest?.leafCount;
+    if (!r?.latest || typeof n !== "number" || n === 0) return;
+    set(
+      "list-note",
+      `Reports from Robinhood Chain go on a second list, our own: ${n.toLocaleString("en-US")} ${n === 1 ? "entry" : "entries"} so far, each checked and approved by a person.`,
+    );
+    set("root", r.latest.root);
+  });
+
+  void load<{ sites: number; namingRobinhood: number }>("threats/known").then((r) => {
+    if (!r?.sites) return;
+    set("known", r.sites.toLocaleString("en-US"));
+    if (r.namingRobinhood > 1)
+      set("naming", `${r.namingRobinhood.toLocaleString("en-US")} of those sites carry Robinhood’s name.`);
+  });
+</script>

@@ -1,0 +1,19 @@
+---
+// The mark: a solid stem, what you are shown, and the lines engraved behind it, what is really written.
+// Together they make an n, and a gate. Each line is a stroke, so that it can be drawn.
+const lines = [
+  { edge: 60, top: 4, r: 32 },
+  { edge: 52, top: 12, r: 24 },
+  { edge: 44, top: 20, r: 16 },
+].map(
+  ({ edge, top, r }) =>
+    `M19 ${top + 2.5}H${edge - r}A${r - 2.5} ${r - 2.5} 0 0 1 ${edge - 2.5} ${top + r}V60`,
+);
+---
+
+<svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+  <path d="M4 4H20V60H4Z" fill="currentColor" />
+  {lines.map((d) => (
+    <path class="mark-line" d={d} pathLength="1" fill="none" stroke="currentColor" stroke-width="5" />
+  ))}
+</svg>

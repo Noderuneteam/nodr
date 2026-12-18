@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /api/
+Disallow: /account
+
+Sitemap: https://noderune.com/sitemap.xml

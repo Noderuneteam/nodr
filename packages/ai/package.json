@@ -1,0 +1,14 @@
+{
+  "name": "@noderune/ai",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@phala/aci-verifier": "0.12.0",
+    "viem": "^2.21.0",
+    "zod": "^4.6.7"
+  }
+}
