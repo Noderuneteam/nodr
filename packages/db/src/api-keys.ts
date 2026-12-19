@@ -111,6 +111,9 @@ export async function openAiCall(
   return db.tx(async (q) => {
     // Calls of one account queue up here, so two at once cannot both take the last of a limit.
     await lockAccount(q, c.accountId);
+    // The limit for everyone spans accounts, so opening a call also waits for the other accounts. Always
+    // taken after the account lock and used nowhere else, so the two cannot block each other for good.
+    await q.query("SELECT pg_advisory_xact_lock(4663002)");
     const { rows } = await q.query<{ cap: string; used: string; open: string; everyone: string }>(
       `SELECT k.daily_limit_micro::text AS cap,
               (SELECT COALESCE(SUM(COALESCE(charged_micro, held_micro)), 0) FROM ai_calls
