@@ -11,6 +11,7 @@ import {
   ensureAccount,
   getBalance,
   isNonceUsable,
+  pruneAiCalls,
   pruneAuth,
   revokeSession,
   type Db,
@@ -85,7 +86,10 @@ export function registerAuthRoutes(app: App, kit: RouteKit, db: Db, deps: AuthDe
   app.get("/api/v1/auth/nonce", kit.limitIp("nonce", 30), async (c) => {
     const nonce = generateSiweNonce();
     await createNonce(db, nonce, NONCE_TTL_SECONDS);
-    if (Math.random() < 0.01) await pruneAuth(db);
+    if (Math.random() < 0.01) {
+      await pruneAuth(db);
+      await pruneAiCalls(db);
+    }
     return c.json({ nonce, domain: host, uri: config.APP_ORIGIN, chainId: deps.chainId });
   });
 

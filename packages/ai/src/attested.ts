@@ -13,8 +13,10 @@ const RENEW_AFTER_MS = 60 * 60_000;
 const MAX_AGE_MS = 3 * 60 * 60_000;
 /** After a failed verification, requests fail at once for this long instead of retrying each time. */
 const FAILURE_COOLDOWN_MS = 30_000;
-/** A replaced connection stays open this long so requests in flight can finish. */
-const RETIRE_AFTER_MS = 90_000;
+/** A replaced connection stays open this long so requests in flight can finish. The longest may take 5 minutes. */
+const RETIRE_AFTER_MS = 6 * 60_000;
+/** Answers whose receipts can be waiting for their check at the same time. */
+const RECEIPT_HISTORY = 256;
 
 /** Checks that must each read "pass". The library's verdict also allows skipped checks; this does not. */
 const IDENTITY_CHECKS = ["id-1", "id-2", "id-3", "id-4", "id-6"];
@@ -58,6 +60,12 @@ function acceptIdentity(
   if (!verdict.verified || !passed(lines, IDENTITY_CHECKS) || !release)
     throw new ProviderError("attestation");
   return release;
+}
+
+async function refusal(res: Response): Promise<string | undefined> {
+  const data = (await res.json().catch(() => null)) as { error?: { message?: unknown } } | null;
+  const message = data?.error?.message;
+  return typeof message === "string" ? message.slice(0, 300) : undefined;
 }
 
 function acceptReceipt(audit: AciReceiptAudit, model: string): void {
@@ -113,6 +121,7 @@ export function createAttestedProvider(cfg: AttestedConfig): ChatProvider {
           serving: { requireVerified: true, requireReceipt: true },
           policy: { acceptedComposeHashes: releases.map((r) => r.composeHash) },
           timeoutMs: 15_000,
+          receiptHistorySize: RECEIPT_HISTORY,
         });
         const release = acceptIdentity(conn.identity, releases);
         const old = current;
@@ -163,9 +172,10 @@ export function createAttestedProvider(cfg: AttestedConfig): ChatProvider {
     }
   }
 
-  async function answer(
-    messages: Parameters<ChatProvider["complete"]>[0],
-    maxTokens: number,
+  /** Sends one request and returns the answer's exact text, after its receipt has passed every check. */
+  async function exchange(
+    body: string,
+    servedAs: string,
     signal: AbortSignal,
     retry: boolean,
   ): Promise<string> {
@@ -176,7 +186,7 @@ export function createAttestedProvider(cfg: AttestedConfig): ChatProvider {
       res = await conn.fetch(`${conn.baseURL.replace(/\/+$/, "")}/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
-        body: JSON.stringify({ model: cfg.model, messages, max_tokens: maxTokens, temperature: 0 }),
+        body,
         signal,
       });
     } catch (err) {
@@ -187,19 +197,21 @@ export function createAttestedProvider(cfg: AttestedConfig): ChatProvider {
         retire(conn);
         current = null;
       }
-      if (retry) return answer(messages, maxTokens, signal, false);
+      if (retry) return exchange(body, servedAs, signal, false);
       throw new ProviderError(
         (err as { name?: unknown }).name === "AciConnectionError" ? "attestation" : "http",
       );
     }
     if (!res.ok) {
-      await res.body?.cancel().catch(() => {});
-      throw new ProviderError("http", res.status);
+      // Only a refusal of the request itself is worth explaining; the rest is between us and the gateway.
+      const detail = res.status === 400 || res.status === 422 ? await refusal(res) : undefined;
+      if (detail === undefined) await res.body?.cancel().catch(() => {});
+      throw new ProviderError("http", res.status, detail);
     }
     const receiptId = res.headers.get("x-receipt-id");
-    let data: unknown;
+    let text: string;
     try {
-      data = await res.json();
+      text = await res.text();
     } catch {
       throw new ProviderError(signal.aborted ? "timeout" : "bad_response");
     }
@@ -212,7 +224,7 @@ export function createAttestedProvider(cfg: AttestedConfig): ChatProvider {
       throw new ProviderError("attestation");
     }
     try {
-      acceptReceipt(audit, cfg.model);
+      acceptReceipt(audit, servedAs);
     } catch (err) {
       log("ai.receipt_rejected", {
         checks: audit.transcript.lines.filter((l) => l.status !== "pass").map((l) => `${l.id}:${l.status}`),
@@ -221,26 +233,47 @@ export function createAttestedProvider(cfg: AttestedConfig): ChatProvider {
     }
     // Renewed while it was answering? Then the answer may come from the new one.
     recheck(conn);
-    return contentOf(data);
+    return text;
+  }
+
+  async function withDeadline(ms: number, run: (signal: AbortSignal) => Promise<string>): Promise<string> {
+    const deadline = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const expired = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        deadline.abort();
+        reject(new ProviderError("timeout"));
+      }, ms);
+    });
+    try {
+      return await Promise.race([run(deadline.signal), expired]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   return {
     label: cfg.label,
     tier: "tee",
     async complete(messages, opts) {
-      const deadline = new AbortController();
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const expired = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          deadline.abort();
-          reject(new ProviderError("timeout"));
-        }, timeoutMs);
+      const body = JSON.stringify({
+        model: cfg.model,
+        messages,
+        max_tokens: opts.maxTokens,
+        temperature: 0,
       });
+      const text = await withDeadline(timeoutMs, (signal) => exchange(body, cfg.model, signal, true));
+      let data: unknown;
       try {
-        return await Promise.race([answer(messages, opts.maxTokens, deadline.signal, true), expired]);
-      } finally {
-        clearTimeout(timer);
+        data = JSON.parse(text);
+      } catch {
+        throw new ProviderError("bad_response");
       }
+      return contentOf(data);
+    },
+    relay(body, opts) {
+      const sent = JSON.stringify({ ...body, model: opts.model });
+      return withDeadline(opts.timeoutMs, (signal) => exchange(sent, opts.servedAs, signal, true));
     },
     async attestation(): Promise<AttestationProof | null> {
       try {

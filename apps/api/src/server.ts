@@ -12,7 +12,7 @@ import {
   simulateAuthorization,
 } from "@noderune/chain";
 import { loadPerksConfig, safeErrorText } from "@noderune/core";
-import { createPgDb, listedAddresses, listedDomain } from "@noderune/db";
+import { createPgDb, listedAddresses, listedDomain, releaseStaleAiCalls } from "@noderune/db";
 import { simulateWithRpc } from "@noderune/security";
 import {
   collectActivity,
@@ -23,6 +23,7 @@ import {
   viemLogReader,
 } from "@noderune/privacy";
 import { loadAiProvider } from "@noderune/ai";
+import { STALE_AI_CALL_SECONDS } from "./ai-api-routes.js";
 import { createApp } from "./app.js";
 import { loadComputeConfig } from "@noderune/compute";
 import { loadApiConfig } from "./config.js";
@@ -180,8 +181,16 @@ async function main(): Promise<void> {
     log("listening", { host: info.address, port: info.port }),
   );
   knownSites.start((err) => log("known_sites_not_refreshed", { error: safeErrorText(err) }));
+  const sweep = () =>
+    releaseStaleAiCalls(db, STALE_AI_CALL_SECONDS).then(
+      (n) => n > 0 && log("ai_api.released", { calls: n }),
+      (err) => log("ai_api.not_released", { error: safeErrorText(err) }),
+    );
+  void sweep();
+  const sweeping = setInterval(() => void sweep(), 5 * 60_000);
   const shutdown = () => {
     log("stop");
+    clearInterval(sweeping);
     server.close(() => void db.close().then(() => process.exit(0)));
   };
   process.on("SIGINT", shutdown);

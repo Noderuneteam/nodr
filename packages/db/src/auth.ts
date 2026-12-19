@@ -81,7 +81,10 @@ export interface LedgerView {
   createdAt: string;
 }
 
-/** Recent ledger entries for one account, newest first. Only user-safe fields. */
+/**
+ * Recent ledger entries for one account, newest first. Only user-safe fields. Calls to the AI API come
+ * as one line per day, kind "ai": an agent makes hundreds, and they would push everything else out.
+ */
 export async function listLedger(q: Queryable, accountId: string, limit: number): Promise<LedgerView[]> {
   const { rows } = await q.query<{
     id: string;
@@ -90,8 +93,16 @@ export async function listLedger(q: Queryable, accountId: string, limit: number)
     asset: string | null;
     created_at: Date | string;
   }>(
-    `SELECT id::text AS id, kind::text AS kind, amount_micro::text AS amount, memo->>'asset' AS asset, created_at
-     FROM ledger_entries WHERE account_id = $1 ORDER BY id DESC LIMIT $2`,
+    `SELECT id::text AS id, kind, amount::text AS amount, asset, created_at FROM (
+       (SELECT e.id, e.kind::text AS kind, e.amount_micro AS amount, e.memo->>'asset' AS asset, e.created_at
+        FROM ledger_entries e LEFT JOIN reservations r ON r.id = e.reservation_id
+        WHERE e.account_id = $1 AND r.purpose IS DISTINCT FROM 'ai' ORDER BY e.id DESC LIMIT $2)
+       UNION ALL
+       (SELECT max(e.id), 'ai', SUM(e.amount_micro), NULL, max(e.created_at)
+        FROM ledger_entries e JOIN reservations r ON r.id = e.reservation_id
+        WHERE e.account_id = $1 AND r.purpose = 'ai'
+        GROUP BY (r.created_at AT TIME ZONE 'utc')::date HAVING SUM(e.amount_micro) <> 0)
+     ) lines ORDER BY lines.id DESC LIMIT $2`,
     [accountId, limit],
   );
   return rows.map((r) => ({

@@ -23,6 +23,14 @@ export interface ChatProvider {
    */
   tier: "tee" | "standard";
   complete(messages: ChatMessage[], opts: { maxTokens: number }): Promise<string>;
+  /**
+   * Sends a prepared chat completion to another model of the same gateway and returns the answer as it
+   * came, once its receipt has been checked. Absent for standard providers: the AI API promises the proof.
+   */
+  relay?(
+    body: Record<string, unknown>,
+    opts: { model: string; servedAs: string; timeoutMs: number },
+  ): Promise<string>;
   /** The current proof, or null when verification fails. Absent for standard providers. */
   attestation?(): Promise<AttestationProof | null>;
 }
@@ -31,6 +39,8 @@ export class ProviderError extends Error {
   constructor(
     readonly reason: "timeout" | "http" | "bad_response" | "attestation",
     readonly status?: number,
+    /** The gateway's own words about a request it refused. May quote the request: never log it. */
+    readonly detail?: string,
   ) {
     super(`AI provider error: ${reason}${status ? ` ${status}` : ""}`);
   }

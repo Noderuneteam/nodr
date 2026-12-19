@@ -21,6 +21,7 @@ export const DOCS: Doc[] = [
   { href: "/docs/check", title: "Check a request", group: "Tools" },
   { href: "/docs/report", title: "Report a scam", group: "Tools" },
   { href: "/docs/ai", title: "Ask the private AI", group: "Tools" },
+  { href: "/docs/ai-api", title: "Use the AI in your own tools", group: "Tools" },
   { href: "/docs/stealth", title: "Stealth addresses", group: "Tools" },
   { href: "/docs/footprint", title: "Footprint", group: "Tools" },
   { href: "/docs/machines", title: "Rent a machine", group: "Tools" },

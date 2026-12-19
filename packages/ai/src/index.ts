@@ -6,3 +6,5 @@ export * from "./assistant.js";
 export * from "./releases.js";
 export * from "./attested.js";
 export * from "./config.js";
+export * from "./models.js";
+export * from "./relay.js";

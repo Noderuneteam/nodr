@@ -1,4 +1,6 @@
 ---
+import ApiKeys from "../components/ApiKeys";
+import ModelPrices from "../components/ModelPrices";
 import Passport from "../components/Passport.astro";
 import RedactDemo from "../components/RedactDemo";
 import Scan from "../components/Scan";
@@ -64,12 +66,30 @@ import Tool from "../layouts/Tool.astro";
     </p>
   </section>
 
+  <section class="stack" id="prices">
+    <h2>Put it in your own tools</h2>
+    <p class="wide">
+      The same kind of sealed machine, with five models to choose from, for any program that takes an OpenAI
+      address: OpenCode, Cline, your own script. You pay for each answer from your balance.{" "}
+      <a class="more" href="/docs/ai-api">
+        Set it up
+      </a>
+    </p>
+    <ModelPrices client:visible />
+  </section>
+
+  <section class="stack" id="keys">
+    <h2>One key for each tool</h2>
+    <ApiKeys client:visible />
+  </section>
+
   <section class="plain">
     <h2>It can talk. It can’t vote.</h2>
     <div>
       <p>
-        The AI explains a verdict in everyday words, points at the odd part of a message, and can answer in
-        English or Indonesian. It cannot turn a BLOCK into an ALLOW, whatever a scammer writes to trick it.
+        In a check, the AI explains a verdict in everyday words, points at the odd part of a message, and can
+        answer in English or Indonesian. It cannot turn a BLOCK into an ALLOW, whatever a scammer writes to
+        trick it.
       </p>
       <p>
         That is on purpose. Anything that reads messages can be fooled by messages, so the decision stays with

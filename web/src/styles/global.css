@@ -3074,6 +3074,85 @@ mark {
 .verdict .says {
   grid-column: 1 / -1;
 }
+.prices {
+  width: 100%;
+  display: grid;
+  gap: 1rem;
+}
+.prices table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.prices th,
+.prices td {
+  text-align: left;
+  font-weight: 500;
+  padding: 1rem 1.5rem 1rem 0;
+  border-top: 1px solid var(--line);
+  vertical-align: baseline;
+}
+.prices thead th {
+  border: 0;
+  padding-top: 0;
+  color: var(--soft);
+  font-size: 1rem;
+}
+.prices tbody th {
+  font-size: 1.1875rem;
+}
+.prices th span {
+  color: var(--soft);
+  font-size: 1rem;
+  margin-left: 0.5rem;
+}
+.prices th code {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--soft);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.prices td,
+.prices thead th:not(:first-child) {
+  text-align: right;
+  padding-right: 0;
+  width: 8rem;
+  white-space: nowrap;
+}
+.prices tbody td {
+  font-size: 1.1875rem;
+  font-weight: 560;
+}
+.keys {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+.keys li {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 1.1rem 0;
+  border-top: 1px solid var(--line);
+}
+.keys li:first-child {
+  border: 0;
+  padding-top: 0;
+}
+.keys strong {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 44rem) {
+  .prices th span {
+    display: block;
+    margin: 0.2rem 0 0;
+  }
+  .prices td,
+  .prices thead th:not(:first-child) {
+    width: 5.5rem;
+  }
+}
 .history table {
   width: 100%;
   border-collapse: collapse;

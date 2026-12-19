@@ -63,6 +63,7 @@ const KINDS: Record<string, string> = {
   reserve: "Set aside for a machine",
   release: "Set-aside returned",
   spend: "Machine time",
+  ai: "AI API, one day",
   refund: "Refund",
   adjustment: "Correction by Noderune",
   withdrawal: "Withdrawn",

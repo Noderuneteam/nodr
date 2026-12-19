@@ -51,6 +51,7 @@ const app = createApp({
     APP_ORIGIN: ORIGIN,
     PAYMENTS: process.env.PAYMENTS ?? "on",
     WITHDRAW_AUTO_USD: "50",
+    AI_API: process.env.AI_API ?? "on",
     // Two well-known test wallets (the first accounts of every local chain). The second one owns the contract.
     ADMIN_ADDRESSES: "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266,0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
   }),
@@ -95,6 +96,13 @@ const app = createApp({
   ai: {
     label: "pretend model",
     tier: "tee",
+    relay: async (body) => {
+      const usage = { prompt_tokens: 1_200, completion_tokens: 800 };
+      const message = { role: "assistant", content: "Hello from a pretend model." };
+      return body["stream"]
+        ? `data: ${JSON.stringify({ choices: [{ index: 0, delta: message, finish_reason: "stop" }] })}\n\ndata: ${JSON.stringify({ choices: [], usage })}\n\ndata: [DONE]\n\n`
+        : JSON.stringify({ choices: [{ index: 0, message, finish_reason: "stop" }], usage });
+    },
     complete: async (messages) => {
       const asksForRisk = JSON.stringify(messages).includes("assess messages");
       return JSON.stringify(

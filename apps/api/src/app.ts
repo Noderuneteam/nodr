@@ -10,6 +10,7 @@ import { loadComputeConfig, type ComputeConfig } from "@noderune/compute";
 import { loadPerksConfig, type PerksConfig } from "@noderune/core";
 import { takeDaily, type Db } from "@noderune/db";
 import { registerAdminRoutes, type OwnWallets } from "./admin-routes.js";
+import { AI_API_PATH, registerAiApiRoutes } from "./ai-api-routes.js";
 import { registerAiRoutes } from "./ai-routes.js";
 import { registerAuthRoutes } from "./auth-routes.js";
 import { registerComputeRoutes } from "./compute-routes.js";
@@ -75,10 +76,17 @@ function guardAll(app: App, { config, log }: ApiDeps): void {
   const small = upTo(16 * 1024);
   // Typed data, calldata and pasted text to check can be large; everything else stays small.
   const large = upTo(128 * 1024);
-  app.use("/api/*", (c, next) => (/^\/api\/v1\/(check|ai)\//.test(c.req.path) ? large : small)(c, next));
+  // An agent sends its whole conversation with every step.
+  const conversation = upTo(1024 * 1024);
+  app.use("/api/*", (c, next) => {
+    if (c.req.path.startsWith(`${AI_API_PATH}/`)) return conversation(c, next);
+    return (/^\/api\/v1\/(check|ai)\//.test(c.req.path) ? large : small)(c, next);
+  });
 
   // Cookie sign-in needs CSRF protection: requests that change something must come from our own pages.
+  // The AI API is for programs: it takes a key, never the cookie, so there is nothing to protect there.
   app.use("/api/*", async (c, next) => {
+    if (c.req.path.startsWith(`${AI_API_PATH}/`)) return next();
     if (!SAFE_METHODS.has(c.req.method) && c.req.header("origin") !== config.APP_ORIGIN)
       return c.json({ error: "forbidden_origin" }, 403);
     await next();
@@ -151,6 +159,12 @@ export function createApp(deps: ApiDeps): App {
   registerAiRoutes(app, kit, deps.security, deps.ai, async (accountId) =>
     takeDaily(db, accountId, "ai", (await perksFor(db, perks, accountId)).aiPerDay),
   );
+  registerAiApiRoutes(app, kit, db, deps.ai, {
+    open: config.AI_API === "on",
+    markupBps: config.AI_API_MARKUP_BPS,
+    everyoneDailyMicro: config.aiApiDailyMicro,
+    log: deps.log,
+  });
   registerImmunityRoutes(app, kit, db, { chainId });
   registerTokenRoutes(app, kit, db, perks);
   registerPrivacyRoutes(app, kit, db, deps.privacy, {

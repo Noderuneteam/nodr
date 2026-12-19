@@ -153,6 +153,26 @@ describe("TDX quote measurements", () => {
   });
 });
 
+describe("attested relay", () => {
+  const opts = { model: MODEL, servedAs: "short-name", timeoutMs: 5_000 };
+
+  it("returns the exact answer once its receipt names the right model", async () => {
+    const { w, provider } = setup();
+    await expect(provider.relay!({ stream: true }, opts)).rejects.toMatchObject(refused);
+    w.upstream = { ...w.upstream, model_id: "short-name" };
+    expect(JSON.parse(await provider.relay!({ stream: true }, opts))).toMatchObject({ choices: [{}] });
+    w.receipt = false;
+    await expect(provider.relay!({}, opts)).rejects.toMatchObject(refused);
+  });
+
+  it("stops at its own deadline", async () => {
+    const { provider } = setup({ hang: true });
+    await expect(provider.relay!({}, { ...opts, timeoutMs: 20 })).rejects.toMatchObject({
+      reason: "timeout",
+    });
+  });
+});
+
 describe("attested provider", () => {
   it("verifies once, then checks the receipt of every answer", async () => {
     const { w, ask, provider } = setup();

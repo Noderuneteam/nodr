@@ -67,6 +67,15 @@ const schema = z.object({
     .string()
     .regex(/^\d+(\.\d{1,6})?$/)
     .default("500"),
+  /** The paid AI API. Needs an attested AI provider whose terms allow passing its answers on to customers. */
+  AI_API: z.enum(["off", "on"]).default("off"),
+  /** Its price = what the gateway charges us x markup, in basis points (12500 = x1.25). */
+  AI_API_MARKUP_BPS: z.coerce.number().int().min(10_000).max(30_000).default(12_500),
+  /** All accounts together, per day. Keeps a mistake or a stolen key from emptying our credit at the gateway. */
+  AI_API_DAILY_USD: z
+    .string()
+    .regex(/^\d+(\.\d{1,6})?$/)
+    .default("25"),
   MAX_TOPUP_USD: z
     .string()
     .regex(/^\d+(\.\d{1,6})?$/)
@@ -79,6 +88,7 @@ export type ApiConfig = BaseConfig &
     maxTopupMicro: bigint;
     withdrawMinMicro: bigint;
     withdrawAutoMicro: bigint;
+    aiApiDailyMicro: bigint;
   };
 
 export function loadApiConfig(env: Record<string, string | undefined> = process.env): ApiConfig {
@@ -104,5 +114,6 @@ export function loadApiConfig(env: Record<string, string | undefined> = process.
     maxTopupMicro,
     withdrawMinMicro,
     withdrawAutoMicro: usd(parsed.data.WITHDRAW_AUTO_USD),
+    aiApiDailyMicro: usd(parsed.data.AI_API_DAILY_USD),
   };
 }
