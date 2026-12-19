@@ -20,6 +20,7 @@ description: "The short list of what Noderune stores, and what it doesn’t."
 | Sign in                                | Your public address, the session and the name of your browser. We keep a hash of the session token, not the token      |
 | Add funds or rent                      | Payments, balance changes and rentals, including your public SSH key                                                   |
 | Report a scam                          | The report, your note and your address                                                                                 |
+| Stay signed in                         | How much $NODR your wallet holds, read about once an hour and deleted after 8 days                                     |
 | Ask the AI                             | We don’t store your question                                                                                           |
 | Run Footprint                          | Neither the wallets you enter nor the report is saved. The report stays in memory for a short while so you can read it |
 | Turn on **Keep it ready** in Footprint | The USDG and WETH transfers of your own wallet, until you switch it off                                                |

@@ -38,6 +38,8 @@ If `tmux` is missing, install it with `apt update && apt install -y tmux`.
 
 You pay for started minutes, from the moment the machine is running until it stops. A machine that ran for 12 minutes and 5 seconds costs 13 minutes. Whatever you set aside and didn’t use goes back to your balance.
 
+If you [hold enough $NODR](/docs/token), up to 10% comes off. The discount is fixed when you start the machine.
+
 ## Before it ends
 
 **The disk is deleted when the machine stops**, whether you stop it or the time runs out. Push to a repository or copy files home while it is still running. Run this on your own computer, with the port and address from your SSH command:

@@ -27,9 +27,22 @@ We read these from the contract itself.
 
 This says nothing about the price. A token can have clean code and still lose all its value.
 
-## You don’t need it
+## What holding it does here
 
-Every tool here works without $NODR. Checks are free, and machines are paid in ETH or USDG.
+Every tool works without $NODR. Checks are free for everyone, and machines are paid in ETH or USDG. Holders get a little more:
+
+|                   | Everyone     | Holders                               |
+| ----------------- | ------------ | ------------------------------------- |
+| Renting a machine | Listed price | 10% off, but never below our own cost |
+| Private AI        | 30 answers   | 150 answers a day                     |
+
+You count as a holder when your wallet held **1,000,000 NODR on average over the last 7 days**. We look about once an hour, at a moment nobody can predict, so buying for an hour does nothing. Hold twice as much and you get there in half the time.
+
+1. [Sign in](/docs/pay) with the wallet that holds your $NODR. We only look at wallets that are signed in.
+2. Leave the tokens where they are. You never send, lock or approve anything for this.
+3. Your [account page](/account) shows how far you are.
+
+We may change these numbers. This page always shows the current ones.
 
 ## Stay out of traps
 

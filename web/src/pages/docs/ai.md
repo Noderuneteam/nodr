@@ -18,7 +18,7 @@ Links and addresses inside a message are looked up too, up to five of each.
 
 ## How much you can ask
 
-30 answers a day, starting over at midnight UTC. When they’re used up, the fixed rules keep working: links and addresses in a message are still checked, and verdicts never needed the AI.
+30 answers a day, or 150 if you [hold $NODR](/docs/token), starting over at midnight UTC. When they’re used up, the fixed rules keep working: links and addresses in a message are still checked, and verdicts never needed the AI.
 
 ## What it is never shown
 

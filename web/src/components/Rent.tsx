@@ -187,6 +187,17 @@ function Order({ market, read }: { market: Market; read: () => Promise<void> }) 
   const offer = market.offers.find((o) => o.id === id) ?? market.offers[0]!;
   const images = market.images.filter((i) => i.kind === offer.kind);
   const img = images.find((i) => i.id === image) ?? images[0];
+  const [off, setOff] = useState(0);
+  useEffect(() => {
+    let here = true;
+    api<{ token: { discountGpuPercent: number } | null }>("perks").then(
+      (p) => here && setOff(p.token?.discountGpuPercent ?? 0),
+      () => undefined,
+    );
+    return () => {
+      here = false;
+    };
+  }, []);
   const minutes = Math.min(wanted, market.maxMinutes);
   const held = reservationFor(minutes * 60, micro(offer.pricePerHourUsd));
   const start = async (e: SyntheticEvent) => {
@@ -284,6 +295,9 @@ function Order({ market, read }: { market: Market; read: () => Promise<void> }) 
         <p>
           is the most it can cost. It’s set aside when you start, and you get back every minute you don’t use.
         </p>
+        {off > 0 && (
+          <p>You hold $NODR, so up to {off}% comes off when you start. It never goes below our own cost.</p>
+        )}
         <button type="submit" className="button" aria-disabled={busy}>
           {busy ? "Starting it…" : "Start the machine"}
         </button>

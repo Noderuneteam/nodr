@@ -9,6 +9,7 @@ import { getAddress, verifyMessage, type Address, type Hex } from "viem";
 import { createApp } from "../apps/api/src/app.js";
 import { loadApiConfig } from "../apps/api/src/config.js";
 import { createMockProvider, loadComputeConfig } from "@noderune/compute";
+import { loadPerksConfig } from "@noderune/core";
 import {
   advanceCursor,
   ensureAccount,
@@ -77,6 +78,10 @@ const app = createApp({
     headBlock: 200n,
   }),
   compute,
+  perks: loadPerksConfig({
+    TOKEN_ADDRESS: "0x3ECDEF9c4F54064Dcad8eFE55c5F06ac6130fa4A",
+    TOKEN_HOLDER_MIN: "1000000",
+  }),
   security: {
     chain: {
       chainId: 4663,

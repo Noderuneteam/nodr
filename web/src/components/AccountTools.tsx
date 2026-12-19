@@ -61,6 +61,24 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "$NODR",
+    href: "/docs/token",
+    go: "What it does here",
+    async read() {
+      const [{ token }, offer] = await Promise.all([
+        api<{ token: { holder: boolean; average7d: string; holderMin: string } | null }>("perks"),
+        api<{ discountGpuPercent?: number; aiPerDayHolder?: number }>("token", { anonymous: true }),
+      ]);
+      if (!token) return { text: "Holding it changes nothing here yet." };
+      const gets = `${offer.discountGpuPercent}% off machines and ${offer.aiPerDayHolder} AI answers a day`;
+      if (token.holder) return { text: `You count as a holder: ${gets}.`, live: true };
+      const [has, needs] = [token.average7d, token.holderMin].map((n) =>
+        Math.floor(Number(n)).toLocaleString("en-US"),
+      );
+      return { text: `Your 7-day average is ${has} of the ${needs} that bring ${gets}.` };
+    },
+  },
+  {
     name: "Footprint",
     href: "/privacy#footprint",
     go: "See your score",
