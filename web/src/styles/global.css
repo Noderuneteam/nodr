@@ -2725,6 +2725,23 @@ mark {
     font-size: 0.9375rem;
   }
 }
+@media (max-width: 24rem) {
+  .top {
+    gap: 0.4rem;
+  }
+  .name {
+    gap: 0.35rem;
+    font-size: 1.1875rem;
+  }
+  .name svg {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .top .wallet-open {
+    padding-inline: 0.6rem;
+    font-size: 0.875rem;
+  }
+}
 
 /* Signed-in tools */
 .gate {
@@ -3151,6 +3168,62 @@ mark {
   .prices td,
   .prices thead th:not(:first-child) {
     width: 5.5rem;
+  }
+}
+.checked {
+  display: grid;
+  gap: 1.5rem;
+  justify-items: start;
+}
+.checked ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+.checked li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem 8rem;
+  gap: 0.25rem 1.5rem;
+  align-items: baseline;
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+}
+.checked li:first-child {
+  border: 0;
+}
+.checked .quiet {
+  overflow-wrap: anywhere;
+}
+.checked mark,
+.looked-up mark {
+  color: var(--hl);
+  font-weight: 650;
+}
+.checked li > span {
+  color: var(--soft);
+  text-align: right;
+}
+.looked-up th .quiet {
+  display: block;
+}
+.looked-up th .quiet code {
+  margin: 0;
+}
+.looked-up td span {
+  display: block;
+  color: var(--soft);
+  font-size: 1rem;
+  font-weight: 500;
+}
+@media (max-width: 44rem) {
+  .checked li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .checked li > span {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    text-align: left;
   }
 }
 .history table {

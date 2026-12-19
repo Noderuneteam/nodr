@@ -30,6 +30,7 @@ import { loadApiConfig } from "./config.js";
 import { KnownSites } from "./known-sites.js";
 
 const uiMultiplierAbi = parseAbi(["function uiMultiplier() view returns (uint256)"]);
+const symbolAbi = parseAbi(["function symbol() view returns (string)"]);
 
 function log(event: string, data: Record<string, unknown> = {}): void {
   console.log(JSON.stringify({ t: new Date().toISOString(), service: "api", event, ...data }));
@@ -138,6 +139,8 @@ async function main(): Promise<void> {
       threats: { listedAddresses: (addresses) => listedAddresses(db, addresses) },
       listedDomain: (domain) => listedDomain(db, domain),
       knownSites,
+      tokenSymbol: (contract) =>
+        client.readContract({ address: contract, abi: symbolAbi, functionName: "symbol" }).catch(() => null),
       delegateAllowlist: config.SECURITY_DELEGATE_ALLOWLIST,
     },
     ...(ai ? { ai } : {}),

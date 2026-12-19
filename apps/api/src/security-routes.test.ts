@@ -51,6 +51,7 @@ describe("security routes", () => {
         threats: { listedAddresses: (a) => listedAddresses(db, a) },
         listedDomain: (d) => listedDomain(db, d),
         delegateAllowlist: [],
+        tokenSymbol: async (a) => (a === TOKEN ? "USDG" : null),
       },
     });
   });
@@ -69,6 +70,24 @@ describe("security routes", () => {
     from: USER,
     to: TOKEN,
     data: encodeFunctionData({ abi, functionName: "approve", args: [spender as Hex, amount] }),
+  });
+
+  it("lists a checked token once per visitor, and never a wallet or another contract", async () => {
+    const tokens = async () =>
+      ((await (await app.request("/api/v1/checks/tokens")).json()) as { tokens: object[] }).tokens;
+    for (const address of [EOA, APP, TOKEN, TOKEN])
+      expect((await post("/api/v1/check/address", { address })).status).toBe(200);
+    await expect.poll(tokens).toHaveLength(1);
+    await addThreat(db, { kind: "address", value: TOKEN, reason: "test", source: "manual" });
+    expect(await tokens()).toEqual([
+      {
+        address: TOKEN,
+        symbol: "USDG",
+        times: 1,
+        checkedHour: expect.stringMatching(/:00:00\.000Z$/),
+        listed: true,
+      },
+    ]);
   });
 
   it("checks a transaction without a session and serializes bigints", async () => {

@@ -13,6 +13,7 @@ import {
   isNonceUsable,
   pruneAiCalls,
   pruneAuth,
+  pruneCheckedTokens,
   revokeSession,
   type Db,
 } from "@noderune/db";
@@ -89,6 +90,7 @@ export function registerAuthRoutes(app: App, kit: RouteKit, db: Db, deps: AuthDe
     if (Math.random() < 0.01) {
       await pruneAuth(db);
       await pruneAiCalls(db);
+      await pruneCheckedTokens(db);
     }
     return c.json({ nonce, domain: host, uri: config.APP_ORIGIN, chainId: deps.chainId });
   });

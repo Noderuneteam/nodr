@@ -3,6 +3,7 @@ import Plain from "./Plain";
 import Seal from "./Seal";
 import { connectedWallet } from "../scripts/account";
 import { CheckError, runCheck, type CheckResult } from "../lib/api";
+import { saveCheck, type CheckThis } from "../lib/checks";
 import { detect, type Request } from "../lib/detect";
 import { EXAMPLES, RECORDED } from "../lib/examples";
 import { advice, describeChange, explain, markFor, shortenAddresses } from "../lib/explain";
@@ -48,7 +49,22 @@ export default function Checker({ sample = false }: { sample?: boolean }) {
     return () => removeEventListener("walletchange", changed);
   }, []);
 
-  async function check(input: string, from: string) {
+  // The lists further down the page ask for a check here.
+  useEffect(() => {
+    const run = (e: Event) => {
+      const { paste, wallet: from } = (e as CustomEvent<CheckThis>).detail;
+      setText(paste);
+      if (from) {
+        setWallet(from);
+        setAskWallet(true);
+      }
+      void check(paste, from);
+    };
+    addEventListener("checkthis", run);
+    return () => removeEventListener("checkthis", run);
+  });
+
+  async function check(input: string, from: string, example = false) {
     pending.current?.abort();
     const found = detect(input, from);
     if (!found.ok) {
@@ -69,6 +85,7 @@ export default function Checker({ sample = false }: { sample?: boolean }) {
       const result = await runCheck(found.request, ctl.signal);
       if (pending.current !== ctl) return;
       setShown({ request: found.request, result, run: Date.now() });
+      if (!example) saveCheck(found.request, result, input, from);
       requestAnimationFrame(() => answer.current?.scrollIntoView({ block: "start" }));
     } catch (err) {
       if (pending.current !== ctl) return;
@@ -153,7 +170,7 @@ export default function Checker({ sample = false }: { sample?: boolean }) {
               key={ex.label}
               onClick={() => {
                 setText(ex.paste);
-                void check(ex.paste, "");
+                void check(ex.paste, "", true);
               }}
             >
               {ex.label}

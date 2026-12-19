@@ -1,6 +1,8 @@
 ---
+import CheckedTokens from "../components/CheckedTokens";
 import Checker from "../components/Checker";
 import Seal from "../components/Seal";
+import YourChecks from "../components/YourChecks";
 import Tool from "../layouts/Tool.astro";
 
 const answers = [
@@ -49,6 +51,24 @@ const tricks = [
 >
   <section class="hero" id="try">
     <Checker sample client:load />
+  </section>
+
+  <section class="stack" id="yours">
+    <h2>What you checked</h2>
+    <p class="wide">The last 20, kept in this browser and not with us. Pick one to check it again.</p>
+    <YourChecks client:idle />
+  </section>
+
+  <section class="stack" id="tokens">
+    <h2>Tokens people looked up</h2>
+    <p class="wide">
+      From the last 30 days. You see which token, never who asked. Wallets, links and signatures don’t end up
+      here.{" "}
+      <a class="more" href="/docs/data">
+        What we keep
+      </a>
+    </p>
+    <CheckedTokens client:visible />
   </section>
 
   <section class="answers">

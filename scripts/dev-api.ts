@@ -86,12 +86,13 @@ const app = createApp({
   security: {
     chain: {
       chainId: 4663,
-      getCode: async () => "0x",
+      getCode: async (a) => (a.toLowerCase().startsWith("0x70") ? "0x6080" : "0x"),
       simulate: async () => ({ ok: true, changes: [], approvals: [], recipients: [] }),
     },
     threats: { listedAddresses: (a) => listedAddresses(db, a) },
     listedDomain: (d) => listedDomain(db, d),
     delegateAllowlist: [],
+    tokenSymbol: async (a) => (a.endsWith("1") ? "Visit evil.example" : "PRETEND"),
   },
   ai: {
     label: "pretend model",

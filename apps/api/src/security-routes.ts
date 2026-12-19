@@ -1,4 +1,4 @@
-import type { Address, Hex } from "viem";
+import { getAddress, type Address, type Hex } from "viem";
 import { z } from "zod";
 import {
   checkAddress,
@@ -10,7 +10,8 @@ import {
   type TxInput,
   type TypedDataInput,
 } from "@noderune/security";
-import { normalizeDomain } from "@noderune/db";
+import { listCheckedTokens, normalizeDomain, type Db } from "@noderune/db";
+import { checkedTokens } from "./checked-tokens.js";
 import type { KnownSites } from "./known-sites.js";
 import { addressField, readJson, type App, type AppContext, type RouteKit } from "./http.js";
 
@@ -20,6 +21,8 @@ export interface SecurityDeps extends EngineDeps {
   listedDomain(domain: string): Promise<{ domain: string; reason: string } | null>;
   /** Phishing sites from a public list. Separate from our own. */
   knownSites?: KnownSites;
+  /** What a contract calls itself as a token. Null if it is not one. Without it no token is listed. */
+  tokenSymbol?(contract: Address): Promise<string | null>;
 }
 
 const uint = z
@@ -85,7 +88,13 @@ export function jsonSafe(v: unknown): unknown {
  * cost RPC reads. Every verdict comes from deterministic rules; when a check cannot run,
  * the answer is BLOCK, never ALLOW.
  */
-export function registerSecurityRoutes(app: App, kit: RouteKit, deps: SecurityDeps | undefined): void {
+export function registerSecurityRoutes(
+  app: App,
+  kit: RouteKit,
+  db: Db,
+  deps: SecurityDeps | undefined,
+): void {
+  const noteToken = deps?.tokenSymbol ? checkedTokens(db, deps.tokenSymbol) : undefined;
   const unavailable = (c: AppContext) => c.json({ error: "security_unavailable" }, 503);
   const opts = (cp: Address[] | undefined) => ({
     counterparties: cp ?? [],
@@ -120,7 +129,22 @@ export function registerSecurityRoutes(app: App, kit: RouteKit, deps: SecurityDe
     if (!deps) return unavailable(c);
     const b = addressBody.parse(await readJson(c));
     const result = await checkAddress(deps, { address: b.address }, opts(b.counterparties));
+    // Not waited for: the answer never depends on the public list, not even on whether it can be written.
+    if (result.info?.kind === "contract") noteToken?.(kit.clientIp(c), result.info.address).catch(() => {});
     return c.json(jsonSafe(result) as object);
+  });
+
+  app.get("/api/v1/checks/tokens", kit.limitIp("checked-tokens", 60), async (c) => {
+    const tokens = await listCheckedTokens(db);
+    return c.json({
+      tokens: tokens.map((t) => ({
+        address: getAddress(t.address),
+        symbol: t.symbol,
+        times: t.times,
+        checkedHour: t.checkedHour.toISOString(),
+        listed: t.listed,
+      })),
+    });
   });
 
   app.post("/api/v1/check/domain", kit.limitIp("check-domain", 60), async (c) => {

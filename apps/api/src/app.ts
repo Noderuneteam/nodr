@@ -155,7 +155,7 @@ export function createApp(deps: ApiDeps): App {
     minMicro: config.withdrawMinMicro,
     autoMicro: config.withdrawAutoMicro,
   });
-  registerSecurityRoutes(app, kit, deps.security);
+  registerSecurityRoutes(app, kit, db, deps.security);
   registerAiRoutes(app, kit, deps.security, deps.ai, async (accountId) =>
     takeDaily(db, accountId, "ai", (await perksFor(db, perks, accountId)).aiPerDay),
   );
