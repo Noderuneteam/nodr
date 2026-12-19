@@ -98,7 +98,13 @@ export function registerComputeRoutes(
         pricePerHourUsd: usd6(o.pricePerHourMicro),
         availability: o.availability,
       })),
-      images: IMAGES.map((i) => ({ id: i.id, kind: i.kind, label: i.label })),
+      images: IMAGES.map((i) => ({
+        id: i.id,
+        kind: i.kind,
+        label: i.label,
+        about: i.about ?? null,
+        innerPort: i.innerPort ?? null,
+      })),
     });
   });
 

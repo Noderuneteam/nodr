@@ -3,6 +3,8 @@
  * can never start an arbitrary (or arbitrarily expensive) machine on Noderune's account.
  */
 
+import { CODING_AGENTS, LOCAL_MODEL, OPENCLAW } from "./setups.js";
+
 export type MachineKind = "gpu" | "cpu";
 
 export interface OfferDef {
@@ -44,15 +46,53 @@ export interface ImageDef {
   image: string;
   /** Lowest host CUDA version the image needs (GPU images only). */
   minCudaVersion: string | null;
+  /** What it is for, in a sentence. Only for ready-made setups. */
+  about?: string;
+  /** Start command that installs the setup. Without one the image starts as it is. */
+  setup?: string;
+  /** Port of a page or API that listens inside the machine only. Renters reach it through SSH. */
+  innerPort?: number;
 }
+
+const UBUNTU = "runpod/base:3.1.0-ubuntu2404";
+const PYTORCH = "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404";
 
 /** Runpod's official images: they start sshd from PUBLIC_KEY and nothing else listens. */
 export const IMAGES: readonly ImageDef[] = [
   {
+    id: "coding-agents",
+    kind: "cpu",
+    label: "Claude Code, Codex and OpenCode",
+    about: "Coding agents that keep working with your laptop closed. You sign in with your own account.",
+    image: UBUNTU,
+    minCudaVersion: null,
+    setup: CODING_AGENTS,
+  },
+  {
+    id: "openclaw",
+    kind: "cpu",
+    label: "OpenClaw",
+    about: "A personal assistant that answers in your chat apps. You bring the model account.",
+    image: UBUNTU,
+    minCudaVersion: null,
+    setup: OPENCLAW,
+    innerPort: 18789,
+  },
+  {
+    id: "local-model",
+    kind: "gpu",
+    label: "Your own AI model (gpt-oss 20B)",
+    about: "An open model that answers on this machine alone. The download is 14 GB.",
+    image: PYTORCH,
+    minCudaVersion: "12.8",
+    setup: LOCAL_MODEL,
+    innerPort: 11434,
+  },
+  {
     id: "pytorch-2.8",
     kind: "gpu",
     label: "PyTorch 2.8, CUDA 12.8, Ubuntu 24.04",
-    image: "runpod/pytorch:1.0.2-cu1281-torch280-ubuntu2404",
+    image: PYTORCH,
     minCudaVersion: "12.8",
   },
   {
@@ -65,8 +105,8 @@ export const IMAGES: readonly ImageDef[] = [
   {
     id: "ubuntu-24.04",
     kind: "cpu",
-    label: "Ubuntu 24.04 (Agent Box)",
-    image: "runpod/base:3.1.0-ubuntu2404",
+    label: "Ubuntu 24.04",
+    image: UBUNTU,
     minCudaVersion: null,
   },
 ];

@@ -10,7 +10,15 @@ import Gate from "./Gate";
 interface Market extends Offers {
   maxTotalMinutes: number;
   test: boolean;
-  images: { id: string; kind: string; label: string }[];
+  images: {
+    id: string;
+    kind: string;
+    label: string;
+    /** Set for ready-made setups only. */
+    about: string | null;
+    /** A page or API inside the machine, reached through SSH. */
+    innerPort: number | null;
+  }[];
 }
 interface Job {
   id: string;
@@ -61,6 +69,9 @@ const problemOf = (err: unknown): string => {
   return say(err, ERRORS);
 };
 
+/** The same login, used to open a port of the machine on the renter's own computer. */
+const tunnel = (ssh: string, port: number) => ssh.replace(/^ssh /, `ssh -N -L ${port}:127.0.0.1:${port} `);
+
 const EXAMPLE = (
   <>
     <p className="finding-word">2 vCPU, 4 GB RAM</p>
@@ -80,7 +91,7 @@ export default function Rent() {
   const { address } = useAccount();
   return (
     <Gate
-      why="Pick a machine and a length, paste your SSH key, and log in a few minutes later."
+      why="Choose what it should run and for how long, paste your SSH key, and log in a few minutes later."
       example={EXAMPLE}
     >
       <Desk key={address} />
@@ -177,16 +188,17 @@ function Desk() {
 }
 
 function Order({ market, read }: { market: Market; read: () => Promise<void> }) {
-  const free = market.offers.filter((o) => o.availability !== "none");
-  const [id, setId] = useState((free[0] ?? market.offers[0]!).id);
+  const images = market.images.filter((i) => market.offers.some((o) => o.kind === i.kind));
   const [image, setImage] = useState("");
+  const [id, setId] = useState("");
   const [wanted, setWanted] = useState(60);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [says, setSays] = useState<string | null>(null);
-  const offer = market.offers.find((o) => o.id === id) ?? market.offers[0]!;
-  const images = market.images.filter((i) => i.kind === offer.kind);
-  const img = images.find((i) => i.id === image) ?? images[0];
+  const img = images.find((i) => i.id === image) ?? images[0]!;
+  const fitting = market.offers.filter((o) => o.kind === img.kind);
+  const offer =
+    fitting.find((o) => o.id === id) ?? fitting.find((o) => o.availability !== "none") ?? fitting[0]!;
   const [off, setOff] = useState(0);
   useEffect(() => {
     let here = true;
@@ -202,7 +214,7 @@ function Order({ market, read }: { market: Market; read: () => Promise<void> }) 
   const held = reservationFor(minutes * 60, micro(offer.pricePerHourUsd));
   const start = async (e: SyntheticEvent) => {
     e.preventDefault();
-    if (busy || !img) return;
+    if (busy) return;
     if (/PRIVATE KEY/.test(key))
       return setSays(
         "That’s the private half. It was not sent. Paste the .pub file instead, and keep this one to yourself.",
@@ -229,6 +241,31 @@ function Order({ market, read }: { market: Market; read: () => Promise<void> }) 
             Rentals are in closed testing. Only invited wallets can start one; the prices are real.
           </p>
         )}
+        <label htmlFor="r-i">What should it run?</label>
+        <select
+          id="r-i"
+          value={img.id}
+          aria-describedby="r-about"
+          onChange={(e) => {
+            setImage(e.target.value);
+            setSays(null);
+          }}
+        >
+          {[true, false].map((made) => (
+            <optgroup key={String(made)} label={made ? "Installed for you" : "Just the system"}>
+              {images
+                .filter((i) => (i.about !== null) === made)
+                .map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.label}
+                  </option>
+                ))}
+            </optgroup>
+          ))}
+        </select>
+        <p className="aside" id="r-about">
+          {img.about ?? "A clean system with the root login. You install the rest."}
+        </p>
         <label htmlFor="r-m">Machine</label>
         <select
           id="r-m"
@@ -238,24 +275,10 @@ function Order({ market, read }: { market: Market; read: () => Promise<void> }) 
             setSays(null);
           }}
         >
-          {(["cpu", "gpu"] as const).map((kind) => (
-            <optgroup key={kind} label={kind === "cpu" ? "Agent boxes" : "GPUs"}>
-              {market.offers
-                .filter((o) => o.kind === kind)
-                .map((o) => (
-                  <option key={o.id} value={o.id} disabled={o.availability === "none"}>
-                    {offerName(o)}
-                    {o.availability === "none" ? " (none free now)" : ""}
-                  </option>
-                ))}
-            </optgroup>
-          ))}
-        </select>
-        <label htmlFor="r-i">What’s installed</label>
-        <select id="r-i" value={img?.id ?? ""} onChange={(e) => setImage(e.target.value)}>
-          {images.map((i) => (
-            <option key={i.id} value={i.id}>
-              {i.label}
+          {fitting.map((o) => (
+            <option key={o.id} value={o.id} disabled={o.availability === "none"}>
+              {offerName(o)}
+              {o.availability === "none" ? " (none free now)" : ""}
             </option>
           ))}
         </select>
@@ -331,6 +354,7 @@ function Mine({
     const t = setInterval(() => setNow(Date.now()), 10_000);
     return () => clearInterval(t);
   }, []);
+  const image = market.images.find((i) => i.id === job.imageId);
   const left = job.endsAt
     ? Math.min(job.minutes, Math.max(0, Math.ceil((Date.parse(job.endsAt) - now) / 60_000)))
     : null;
@@ -390,9 +414,33 @@ function Mine({
             </button>
           </>
         )}
+        {job.ssh && !ending && image?.about && (
+          <p className="aside">
+            {image.label} installs itself while the clock runs. Type <code>noderune</code> after you log in:
+            it says when that’s done and what to start.
+          </p>
+        )}
+        {job.ssh && !ending && image?.innerPort && (
+          <details className="byhand">
+            <summary>Use it from your own computer</summary>
+            <p>
+              Run this there and keep it open. Port {image.innerPort} of the machine then answers at{" "}
+              <code>http://127.0.0.1:{image.innerPort}</code>, for you alone.
+            </p>
+            <code className="codebox" translate="no">
+              {tunnel(job.ssh.command, image.innerPort)}
+            </code>
+          </details>
+        )}
         <dl className="expect">
           <dt>Machine</dt>
           <dd>{name}</dd>
+          {image && (
+            <>
+              <dt>Runs</dt>
+              <dd>{image.label}</dd>
+            </>
+          )}
           <dt>Set aside</dt>
           <dd>
             {dollars(cents(micro(job.reservedUsd)))} for {span(job.minutes)}

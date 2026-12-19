@@ -17,9 +17,34 @@ description: "From an empty balance to a running job, in six steps."
 1. [Sign in and add funds](/docs/pay).
 2. Make an SSH key if you don’t have one: `ssh-keygen -t ed25519`
 3. Copy the **public** half: `cat ~/.ssh/id_ed25519.pub`
-4. Choose a machine, a system image and a length: 10 minutes to 2 hours to start with.
+4. Choose what it should run, a machine and a length: 10 minutes to 2 hours to start with.
 5. Paste the public key and start. The full price of that length is set aside.
 6. When the status turns to running, copy the SSH command and log in.
+
+## Installed for you
+
+Some choices come with the software already chosen:
+
+| Choice                          | What you get                                                    | Runs on   |
+| ------------------------------- | --------------------------------------------------------------- | --------- |
+| Claude Code, Codex and OpenCode | Three coding agents, started with `claude`, `codex`, `opencode` | Agent box |
+| OpenClaw                        | A personal assistant that answers in your chat apps             | Agent box |
+| Your own AI model               | gpt-oss 20B in Ollama, answering on that machine alone          | GPU       |
+
+You can log in right away, and the installation finishes beside you. Type `noderune` to see how far it is and what to start. In our tests the agents took between half a minute and two and a half minutes, and the model, a 14 GB download, about three. Those minutes count as rented time.
+
+Each program comes from its maker, in the newest version of that moment. We are not connected to any of them. You sign in with your own account or key, and it’s gone with the disk when the machine stops.
+
+### Open its page on your own computer
+
+OpenClaw has a dashboard and Ollama has an API. Both listen inside the machine only, so the internet can’t reach them. To use one from home, run this on your own computer and keep it open, with the port and address from your SSH command:
+
+```bash
+ssh -N -L 18789:127.0.0.1:18789 -p 40022 root@203.0.113.7   # OpenClaw
+ssh -N -L 11434:127.0.0.1:11434 -p 40022 root@203.0.113.7   # Ollama
+```
+
+Then open `http://127.0.0.1:18789`, or point your program at `http://127.0.0.1:11434`. While a machine runs, the [machines page](/machines) shows this command with your own address filled in.
 
 ## Keep a job running
 
@@ -60,4 +85,4 @@ Sometimes the machine you picked is taken a moment before you. Then nothing is c
 
 ## Keep it clean
 
-Don’t put a recovery phrase or the key of a wallet with real money on a rented machine. If your agent needs to pay for things, give it a separate wallet with a small balance.
+Don’t put a recovery phrase or the key of a wallet with real money on a rented machine. If your agent needs to pay for things, give it a separate wallet with a small balance. When you sign in to an agent there, sign out again before the time is up, or remove the session in that account afterwards.

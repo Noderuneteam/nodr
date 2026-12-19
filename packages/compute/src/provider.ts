@@ -45,6 +45,8 @@ export interface LaunchRequest {
   /** Lowest host CUDA version the image runs on, e.g. "12.8". */
   minCudaVersion: string | null;
   diskGb: number;
+  /** Shell script that replaces the image's start command. Comes from the catalog, never from a renter. */
+  setup?: string;
   /** The renter's SSH public key, the only key that can log in. */
   sshPublicKey: string;
   /** Provider-side stop time: a backstop if Noderune's worker is down. */

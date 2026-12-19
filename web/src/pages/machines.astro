@@ -7,9 +7,9 @@ const shell = [
   ["$ ssh -p 40022 root@203.0.113.7", "in"],
   ["Welcome to Ubuntu 24.04", "out"],
   ["$ tmux new -s agent", "in"],
-  ["$ git clone https://git.example/you/agent && cd agent", "in"],
-  ["$ ./run.sh", "in"],
-  ["agent: started, working through 14 tasks", "out"],
+  ["$ git clone https://git.example/you/app && cd app", "in"],
+  ["$ codex login --device-auth", "in"],
+  ["$ codex", "in"],
   ["[detached]  now close the laptop", "out"],
 ];
 ---
@@ -36,10 +36,17 @@ const shell = [
 
   <section class="split">
     <div>
-      <h2>It’s just a computer</h2>
+      <h2>Pick an agent, and it installs itself</h2>
       <p>
-        You get a clean Linux machine and the root login. No dashboard to learn, no agent framework to adopt.
-        If it runs on Ubuntu, it runs here.
+        Claude Code, Codex and OpenCode on a small box, OpenClaw for your chat apps, or an open model on a
+        GPU. Log in, type <code>noderune</code>, and it tells you what to start. You use your own account with
+        each.
+      </p>
+      <p>
+        Or take a clean Ubuntu with the root login and install what you like.{" "}
+        <a class="more" href="/docs/machines#installed-for-you">
+          What each one comes with.
+        </a>
       </p>
       <p>
         Start your job inside <code>tmux</code> and it carries on after you disconnect.

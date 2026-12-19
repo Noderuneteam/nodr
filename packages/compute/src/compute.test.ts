@@ -6,6 +6,7 @@ import {
   costPerHourMicro,
   createRunpodProvider,
   diskCostPerHourMicro,
+  IMAGES,
   loadComputeConfig,
   parseSshPublicKey,
   pricePerHourMicro,
@@ -161,6 +162,29 @@ describe("Runpod adapter", () => {
       env: { PUBLIC_KEY: "ssh-ed25519 AAAA", RUNPOD_API_KEY: "disabled" },
       stopAt: stopAt.toISOString(),
     });
+  });
+
+  it("starts a ready-made setup through the image's own start script", async () => {
+    const { calls, provider } = fake(() => [201, { id: "abc123def456" }]);
+    const setups = IMAGES.filter((i) => i.setup);
+    for (const i of setups) {
+      await provider.launch({
+        clientRef: "11111111-2222-3333-4444-555555555555",
+        gpuTypeId: "cpu5c",
+        image: i.image,
+        setup: i.setup,
+        minCudaVersion: i.minCudaVersion,
+        diskGb: 20,
+        sshPublicKey: "ssh-ed25519 AAAA",
+        stopAt: new Date("2027-01-01T01:20:00Z"),
+      });
+    }
+    expect(setups.length).toBeGreaterThan(0);
+    for (const [n, i] of setups.entries()) {
+      expect((calls[n]!.body as { cmd: string[] }).cmd).toEqual(["bash", "-c", i.setup]);
+      expect(i.setup!.endsWith("exec /start.sh")).toBe(true);
+      expect(i.about).toBeTruthy();
+    }
   });
 
   it("maps refusals to codes and never puts the key or the body in errors", async () => {

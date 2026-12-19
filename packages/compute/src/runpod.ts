@@ -236,6 +236,7 @@ export function createRunpodProvider(opts: RunpodOptions): ComputeProvider {
       const body = {
         name,
         image: req.image,
+        ...(req.setup ? { cmd: ["bash", "-c", req.setup] } : {}),
         ...machine(req),
         cloud: "SECURE",
         disk: req.diskGb,

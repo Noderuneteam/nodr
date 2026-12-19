@@ -124,7 +124,17 @@ describe("compute routes", () => {
       pricePerHourUsd: "0.359905",
       availability: "low",
     });
+    expect(body.images[1]).toEqual({
+      id: "openclaw",
+      kind: "cpu",
+      label: "OpenClaw",
+      about: expect.any(String),
+      innerPort: 18789,
+    });
     expect(body.images.map((i: { id: string }) => i.id)).toEqual([
+      "coding-agents",
+      "openclaw",
+      "local-model",
       "pytorch-2.8",
       "cuda-13.2",
       "ubuntu-24.04",

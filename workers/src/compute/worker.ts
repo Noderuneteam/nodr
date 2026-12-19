@@ -315,6 +315,7 @@ async function launch(deps: ComputeWorkerDeps, job: ComputeJob): Promise<void> {
       clientRef: job.id,
       gpuTypeId: job.gpuTypeId,
       image: image.image,
+      setup: image.setup,
       minCudaVersion: image.minCudaVersion,
       diskGb: job.diskGb,
       sshPublicKey: job.sshPublicKey!,
