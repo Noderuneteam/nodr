@@ -25,11 +25,12 @@ description: "From an empty balance to a running job, in six steps."
 
 Some choices come with the software already chosen:
 
-| Choice                          | What you get                                                    | Runs on   |
-| ------------------------------- | --------------------------------------------------------------- | --------- |
-| Claude Code, Codex and OpenCode | Three coding agents, started with `claude`, `codex`, `opencode` | Agent box |
-| OpenClaw                        | A personal assistant that answers in your chat apps             | Agent box |
-| Your own AI model               | gpt-oss 20B in Ollama, answering on that machine alone          | GPU       |
+| Choice                          | What you get                                                                        | Runs on   |
+| ------------------------------- | ----------------------------------------------------------------------------------- | --------- |
+| Claude Code, Codex and OpenCode | Three coding agents, started with `claude`, `codex`, `opencode`                     | Agent box |
+| Task board for a coding agent   | A page where you write tasks and [look through the changes later](/docs/task-board) | Agent box |
+| OpenClaw                        | A personal assistant that answers in your chat apps                                 | Agent box |
+| Your own AI model               | gpt-oss 20B in Ollama, answering on that machine alone                              | GPU       |
 
 You can log in right away, and the installation finishes beside you. Type `noderune` to see how far it is and what to start. In our tests the agents took between half a minute and two and a half minutes, and the model, a 14 GB download, about three. Those minutes count as rented time.
 
@@ -37,9 +38,10 @@ Each program comes from its maker, in the newest version of that moment. We are 
 
 ### Open its page on your own computer
 
-OpenClaw has a dashboard and Ollama has an API. Both listen inside the machine only, so the internet can’t reach them. To use one from home, run this on your own computer and keep it open, with the port and address from your SSH command:
+The task board and OpenClaw have a page, and Ollama has an API. They listen inside the machine only, so the internet can’t reach them. To use one from home, run this on your own computer and keep it open, with the port and address from your SSH command:
 
 ```bash
+ssh -N -L 8720:127.0.0.1:8720 -p 40022 root@203.0.113.7     # Task board
 ssh -N -L 18789:127.0.0.1:18789 -p 40022 root@203.0.113.7   # OpenClaw
 ssh -N -L 11434:127.0.0.1:11434 -p 40022 root@203.0.113.7   # Ollama
 ```

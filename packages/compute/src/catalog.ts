@@ -3,7 +3,7 @@
  * can never start an arbitrary (or arbitrarily expensive) machine on Noderune's account.
  */
 
-import { CODING_AGENTS, LOCAL_MODEL, OPENCLAW } from "./setups.js";
+import { CODING_AGENTS, LOCAL_MODEL, OPENCLAW, TASK_BOARD } from "./setups.js";
 
 export type MachineKind = "gpu" | "cpu";
 
@@ -67,6 +67,17 @@ export const IMAGES: readonly ImageDef[] = [
     image: UBUNTU,
     minCudaVersion: null,
     setup: CODING_AGENTS,
+  },
+  {
+    id: "task-board",
+    kind: "cpu",
+    label: "Task board for a coding agent",
+    about:
+      "Write down tasks, close your laptop, and look through the changes later. The AI is paid from your balance.",
+    image: UBUNTU,
+    minCudaVersion: null,
+    setup: TASK_BOARD,
+    innerPort: 8720,
   },
   {
     id: "openclaw",

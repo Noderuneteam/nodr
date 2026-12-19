@@ -11,6 +11,10 @@ echo "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17  /tmp/nod
 tar xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 --no-same-owner
 rm /tmp/node.tar.xz`;
 
+/** The task board is a file of this site. Another version gets another name, so a machine always finds the one it knows. */
+export const BOARD_URL = "https://noderune.com/machine/board-1.mjs";
+export const BOARD_HASH = "94d18e180f97f0a7cad95b7561861acda0c60d9a0250196f00e136da0e1558ae";
+
 /**
  * The start command of a machine. Logging in works right away: the installation runs beside the image's own
  * start script, and \`noderune\` (also shown at every login) says how far it is.
@@ -59,6 +63,21 @@ Then start one of these and sign in with your own account or key:
   claude      Claude Code
   codex       Codex (without a browser here: codex login --device-auth)
   opencode    OpenCode`,
+);
+
+export const TASK_BOARD = setup(
+  `${NODE}
+npm install -g --no-audit --no-fund --allow-scripts=@opencode/cli @opencode/cli@latest
+opencode --version
+curl -fsSL --retry 5 -o /opt/noderune/board.mjs ${BOARD_URL}
+echo "${BOARD_HASH}  /opt/noderune/board.mjs" | sha256sum -c -
+setsid nohup bash -c "while :; do node /opt/noderune/board.mjs; sleep 2; done" > /opt/noderune/board.log 2>&1 &
+until curl -s -o /dev/null http://127.0.0.1:8720/; do sleep 0.5; done
+echo "  http://127.0.0.1:8720/#$(cat /root/.noderune/board-token)" >> /opt/noderune/ready`,
+  `
+Ready. Your tasks and code stay on this machine. Projects are in /root/work.
+Open the board from home: run the SSH command with -L on the Machines page, keep that window open,
+then use this link. Whoever has it can give the agent work, so keep it to yourself:`,
 );
 
 export const OPENCLAW = setup(

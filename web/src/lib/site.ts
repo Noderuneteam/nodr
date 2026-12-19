@@ -25,6 +25,7 @@ export const DOCS: Doc[] = [
   { href: "/docs/stealth", title: "Stealth addresses", group: "Tools" },
   { href: "/docs/footprint", title: "Footprint", group: "Tools" },
   { href: "/docs/machines", title: "Rent a machine", group: "Tools" },
+  { href: "/docs/task-board", title: "Give an agent a list of tasks", group: "Tools" },
   { href: "/docs/pay", title: "Sign in and pay", group: "Account", foot: true },
   { href: "/docs/data", title: "What we keep", group: "Account", foot: true },
   { href: "/docs/token", title: "The $NODR token", group: "Reference", foot: true },

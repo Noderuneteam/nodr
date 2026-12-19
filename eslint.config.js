@@ -39,7 +39,7 @@ export default defineConfig([
   // Tests read answers the way a stranger would: as JSON of no known shape.
   { files: ["**/*.test.ts"], rules: { "@typescript-eslint/no-explicit-any": "off" } },
   {
-    files: ["scripts/**", "web/*.mjs"],
+    files: ["scripts/**", "web/*.mjs", "web/public/machine/**"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 ]);

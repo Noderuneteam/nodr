@@ -124,7 +124,7 @@ describe("compute routes", () => {
       pricePerHourUsd: "0.359905",
       availability: "low",
     });
-    expect(body.images[1]).toEqual({
+    expect(body.images[2]).toEqual({
       id: "openclaw",
       kind: "cpu",
       label: "OpenClaw",
@@ -133,6 +133,7 @@ describe("compute routes", () => {
     });
     expect(body.images.map((i: { id: string }) => i.id)).toEqual([
       "coding-agents",
+      "task-board",
       "openclaw",
       "local-model",
       "pytorch-2.8",
