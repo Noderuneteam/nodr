@@ -26,6 +26,7 @@ export const DOCS: Doc[] = [
   { href: "/docs/machines", title: "Rent a machine", group: "Tools" },
   { href: "/docs/pay", title: "Sign in and pay", group: "Account", foot: true },
   { href: "/docs/data", title: "What we keep", group: "Account", foot: true },
+  { href: "/docs/token", title: "The $NODR token", group: "Reference", foot: true },
   { href: "/docs/findings", title: "Every warning explained", group: "Reference", foot: true },
   { href: "/docs/limits", title: "What Noderune can’t do", group: "Reference" },
   { href: "/docs/verify", title: "Check our proofs", group: "Reference" },

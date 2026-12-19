@@ -13,6 +13,11 @@ by the minute. The site is at [noderune.com](https://noderune.com).
 | Stealth     | ERC-5564 stealth addresses. The keys are made and kept in the browser                                    |
 | Machines    | CPU and GPU machines, paid from a prepaid balance, billed for the minutes they ran                       |
 
+## Token
+
+The only real $NODR contract is `0x3ECDEF9c4F54064Dcad8eFE55c5F06ac6130fa4A` on Robinhood Chain. Any other address with this name
+is a copy. [What its code can and can’t do](https://noderune.com/docs/token).
+
 ## Layout
 
 ```

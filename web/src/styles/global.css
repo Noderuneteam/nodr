@@ -1273,6 +1273,17 @@ mark {
 .small .button {
   margin-top: 0.5rem;
 }
+.foot-token a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+.foot-token code {
+  color: var(--ink);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
 #foot-wallet-note:empty {
   display: none;
 }
