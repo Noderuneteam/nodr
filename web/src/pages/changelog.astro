@@ -1,0 +1,166 @@
+---
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import Base from "../layouts/Base.astro";
+
+interface Change {
+  name: string;
+  href: string;
+  text: string;
+}
+interface Version {
+  id: string;
+  day: string;
+  date: string;
+  about: string;
+  changes: Change[];
+  /** Small repairs, each worth one line. */
+  fixed?: string[];
+}
+
+/** Newest first. Only what visitors can use or notice belongs here. */
+const VERSIONS: Version[] = [
+  {
+    id: "v0.3",
+    day: "2026-12-20",
+    date: "20 December 2026",
+    about: "The private AI leaves the website, and your agent gets a to-do list.",
+    changes: [
+      {
+        name: "A task board for a coding agent",
+        href: "/docs/task-board",
+        text: "Rent a machine, write down what should be done and close your laptop. The agent works through the list, and nothing reaches your project until you accept it.",
+      },
+      {
+        name: "Private AI in your own tools",
+        href: "/docs/ai-api",
+        text: "One key for any program that speaks OpenAI’s chat format. Five models in verified enclaves, paid from your balance, with a daily limit you set.",
+      },
+      {
+        name: "Your earlier checks",
+        href: "/check",
+        text: "The check page remembers what you looked up. The list stays in your browser and never reaches us.",
+      },
+      {
+        name: "Tokens checked lately",
+        href: "/check",
+        text: "See which tokens other people checked and what came back. Wallets, links and signatures are never on that list, and neither is who asked.",
+      },
+    ],
+    fixed: ["The header no longer sticks out on narrow phones."],
+  },
+  {
+    id: "v0.2",
+    day: "2026-12-19",
+    date: "19 December 2026",
+    about: "$NODR launches, and machines open to everyone.",
+    changes: [
+      {
+        name: "$NODR on Robinhood Chain",
+        href: "/docs/token",
+        text: "The official address is at the bottom of every page. The guide says what the contract can and can’t do.",
+      },
+      {
+        name: "More for holders",
+        href: "/docs/token",
+        text: "Hold 1,000,000 NODR on average over 7 days and you get up to 10% off machines and 150 AI answers a day. You never send or lock anything for it.",
+      },
+      {
+        name: "Machines for everyone",
+        href: "/machines",
+        text: "Rent a small computer or a GPU with the balance in your account. You pay for the minutes it ran, and the rest comes back.",
+      },
+      {
+        name: "Software that installs itself",
+        href: "/docs/machines",
+        text: "Start a machine with Claude Code, Codex and OpenCode on it, with OpenClaw, or with an AI model of your own.",
+      },
+      {
+        name: "Public code",
+        href: "https://github.com/Noderuneteam/nodr",
+        text: "Read how the checks, the payments and the rest of Noderune work.",
+      },
+    ],
+  },
+  {
+    id: "v0.1",
+    day: "2026-12-18",
+    date: "18 December 2026",
+    about: "Noderune opens with the tools that keep a wallet out of trouble.",
+    changes: [
+      {
+        name: "Check before you sign",
+        href: "/check",
+        text: "Paste a transaction, a signature request, an address or a link. You see what it would take from you, in plain words. Free, without an account.",
+      },
+      {
+        name: "Threat list",
+        href: "/threat-list",
+        text: "Report a scam. Once it is verified, every check on Noderune blocks it, and anyone can prove the list was not edited.",
+      },
+      {
+        name: "Private AI",
+        href: "/ai",
+        text: "Ask about a message or a verdict. Noderune verifies the sealed machine first, and only then sends your question.",
+      },
+      {
+        name: "Stealth addresses",
+        href: "/privacy",
+        text: "Get paid at a new address every time. The keys are made in your browser and stay there.",
+      },
+      {
+        name: "Footprint",
+        href: "/docs/footprint",
+        text: "A score for how easily your wallet can be tied to you, with the evidence and a fix for every point.",
+      },
+      {
+        name: "A balance you can take back",
+        href: "/docs/pay",
+        text: "Add ETH or USDG from your wallet, and withdraw what you didn’t use.",
+      },
+    ],
+  },
+];
+---
+
+<Base
+  title="Changelog: Noderune"
+  description="Everything that was added to Noderune, version by version, with a link to try each part."
+  share="docs"
+>
+  <Header />
+  <main id="main" class="log">
+    <h1>Changelog</h1>
+    <p class="prose-lead">What was added to Noderune, newest first. Everything here is live.</p>
+    {VERSIONS.map((v) => (
+      <section class="log-version" id={v.id} aria-labelledby={`${v.id}-name`}>
+        <div class="log-when">
+          <h2 id={`${v.id}-name`}>
+            <a href={`#${v.id}`}>{v.id}</a>
+          </h2>
+          <time datetime={v.day}>{v.date}</time>
+        </div>
+        <div class="log-what">
+          <p class="log-about">{v.about}</p>
+          <ul>
+            {v.changes.map((c) => (
+              <li>
+                <a href={c.href}>{c.name}</a>
+                <p>{c.text}</p>
+              </li>
+            ))}
+          </ul>
+          {v.fixed && (
+            <div class="log-fixed">
+              <h3>Also fixed</h3>
+              {v.fixed.map((f) => (
+                <p>{f}</p>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    ))}
+  </main>
+  <Footer />
+</Base>
