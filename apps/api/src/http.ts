@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isIPv6 } from "node:net";
 import type { Context, Hono, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import { getAddress, isAddress, type Hex } from "viem";
@@ -37,6 +38,23 @@ export async function readJson(c: Context): Promise<unknown> {
 
 export const sha256 = (v: string): string => createHash("sha256").update(v).digest("hex");
 
+/**
+ * One visitor, one name: a home connection holds a whole /64 of IPv6 addresses and can switch between
+ * them at will, so those count as one. An IPv4 address written as IPv6 is still that IPv4 address.
+ */
+export function networkOf(ip: string): string {
+  const address = ip.split("%")[0]!;
+  if (!isIPv6(address)) return ip;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped) return mapped[1]!;
+  // The URL parser writes every spelling of an address the same way.
+  const [head = "", tail] = new URL(`http://[${address}]`).hostname.slice(1, -1).split("::");
+  const start = head ? head.split(":") : [];
+  const end = tail ? tail.split(":") : [];
+  const all = [...start, ...Array<string>(8 - start.length - end.length).fill("0"), ...end];
+  return `${all.slice(0, 4).join(":")}::/64`;
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: string): boolean => UUID.test(v);
 
@@ -60,9 +78,9 @@ export function createRouteKit(
     if (config.TRUST_PROXY) {
       // The proxy appends the address it saw; anything to the left is client-supplied.
       const last = c.req.header("x-forwarded-for")?.split(",").pop()?.trim();
-      if (last) return last;
+      if (last) return networkOf(last);
     }
-    return peerAddress?.(c) ?? "unknown";
+    return networkOf(peerAddress?.(c) ?? "unknown");
   };
 
   // Routes that use the same name share one budget, as long as they ask for the same one.

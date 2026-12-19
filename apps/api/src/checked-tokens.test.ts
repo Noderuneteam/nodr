@@ -3,6 +3,7 @@ import type { Address } from "viem";
 import { addThreat, listCheckedTokens, pruneCheckedTokens, type Db } from "@noderune/db";
 import { createTestDb } from "@noderune/db/testing";
 import { checkedTokens } from "./checked-tokens.js";
+import { networkOf } from "./http.js";
 
 const at = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as Address;
 let db: Db;
@@ -68,4 +69,30 @@ it("puts listed threats first, follows the threat list, and forgets after 30 day
   expect(await listCheckedTokens(db)).toHaveLength(1);
   await pruneCheckedTokens(db);
   expect((await db.query("SELECT 1 FROM checked_tokens", [])).rows).toHaveLength(1);
+});
+
+it("stops counting one visitor after 30 tokens in an hour, and nobody else", async () => {
+  const note = checkedTokens(
+    db,
+    async () => "ABC",
+    () => time,
+  );
+  for (let i = 1; i <= 40; i++) await note("one", at(i));
+  expect(await listCheckedTokens(db, 100)).toHaveLength(30);
+  await note("two", at(40));
+  expect(await listCheckedTokens(db, 100)).toHaveLength(31);
+});
+
+it("takes all addresses of one home connection as one visitor", () => {
+  const home = "2001:db8:0:1::/64";
+  for (const ip of ["2001:db8:0:1::1", "2001:DB8:0:1:ffff:1:2:3", "2001:0db8:0000:0001:0000:0000:0000:0009"])
+    expect(networkOf(ip)).toBe(home);
+  expect(networkOf("2001:db8:0:2::1")).not.toBe(home);
+  expect(networkOf("::1")).toBe("0:0:0:0::/64");
+  expect(networkOf("fe80::1%eth0")).toBe("fe80:0:0:0::/64");
+  expect(["203.0.113.7", "::ffff:203.0.113.7", "unknown"].map(networkOf)).toEqual([
+    "203.0.113.7",
+    "203.0.113.7",
+    "unknown",
+  ]);
 });
