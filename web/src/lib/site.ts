@@ -8,6 +8,41 @@ export const TOOLS = [
   { href: "/agents", name: "Agents" },
 ] as const;
 
+/** The header: three menus that hold every place to go. */
+export const MENUS: {
+  name: string;
+  links: { href: string; name: string; about: string; account?: true }[];
+}[] = [
+  {
+    name: "Shield",
+    links: [
+      { href: "/check", name: "Check", about: "See what a request would take from you" },
+      { href: "/threat-list", name: "Threat list", about: "Reported scams that every check blocks" },
+      { href: "/docs/extension", name: "Browser extension", about: "A warning before your wallet opens" },
+      { href: "/privacy", name: "Privacy", about: "Stealth addresses and your footprint" },
+    ],
+  },
+  {
+    name: "Forge",
+    links: [
+      { href: "/machines", name: "Machines", about: "Rent a GPU or a small computer" },
+      { href: "/ai", name: "Private AI", about: "Ask here, or use it in your own tools" },
+      { href: "/agents", name: "Agents", about: "A wallet with limits for your agent" },
+      { href: "/docs/task-board", name: "Task board", about: "Work for a coding agent while you’re away" },
+    ],
+  },
+  {
+    name: "Hub",
+    links: [
+      { href: "/app", name: "App", about: "Machines, disks and keys in one place" },
+      { href: "/account", name: "Account", about: "Your balance, rentals and withdrawals", account: true },
+      { href: "/docs", name: "Docs", about: "A guide for every tool" },
+      { href: "/docs/token", name: "$NODR", about: "The token, and what holders get" },
+      { href: "/changelog", name: "Changelog", about: "What’s new" },
+    ],
+  },
+];
+
 export interface Doc {
   href: string;
   title: string;

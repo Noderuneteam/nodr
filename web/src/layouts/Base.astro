@@ -71,6 +71,7 @@ const picture = new URL(`/og/${share}.jpg`, Astro.site).href;
     <slot />
     <script>
       import { startAccount } from "../scripts/account";
+      import { startHeader } from "../scripts/header";
       import { spreadFrom, startMotion } from "../scripts/motion";
       import { openThreads, setTheme, theme } from "../scripts/scenes";
 
@@ -78,6 +79,7 @@ const picture = new URL(`/og/${share}.jpg`, Astro.site).href;
       button?.addEventListener("click", () =>
         spreadFrom(button, () => setTheme(theme() === "night" ? "dawn" : "night")),
       );
+      startHeader();
       openThreads();
       startMotion();
       startAccount();

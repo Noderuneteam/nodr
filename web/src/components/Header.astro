@@ -1,6 +1,6 @@
 ---
 import Mark from "./Mark.astro";
-import { TOOLS } from "../lib/site";
+import { MENUS } from "../lib/site";
 import metaMask from "../assets/wallets/metaMask.svg?inline";
 import okx from "../assets/wallets/okx.svg?inline";
 import rabby from "../assets/wallets/rabby.svg?inline";
@@ -28,13 +28,10 @@ const closes = { command: "close", commandfor: "wallet-picker" };
 /** In the app the menu is beside the page. */
 const { bare = false } = Astro.props;
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
-const links = [
-  { href: "/app", label: "App" },
-  ...TOOLS.map((t) => ({ href: t.href, label: t.name })),
-  { href: "/docs", label: "Docs" },
-];
+const known = MENUS.some((m) => m.links.some((l) => l.href === path));
+/** A guide without its own place in a menu belongs to "Docs". */
 const here = (href: string) =>
-  path === href || (href === "/docs" && path.startsWith("/docs/")) ? "page" : undefined;
+  path === href || (!known && href === "/docs" && path.startsWith("/docs/")) ? "page" : undefined;
 ---
 
 <header class="top" data-bare={bare}>
@@ -43,14 +40,21 @@ const here = (href: string) =>
     Noderune
   </a>
   <nav aria-label="Main">
-    {links.map((l) => (
-      <a href={l.href} aria-current={here(l.href)}>
-        {l.label}
-      </a>
+    {MENUS.map((m) => (
+      <details class="drop" name="main">
+        <summary data-here={m.links.some((l) => here(l.href))}>{m.name}</summary>
+        <div class="drop-panel">
+          <div>
+            {m.links.map((l) => (
+              <a href={l.href} data-account={l.account} aria-current={here(l.href)}>
+                {l.name}
+                <small>{l.about}</small>
+              </a>
+            ))}
+          </div>
+        </div>
+      </details>
     ))}
-    <a href="/account" data-account aria-current={here("/account")}>
-      Account
-    </a>
   </nav>
   <button type="button" class="theme" id="theme" aria-label="Switch between dark and light">
     <span></span>
@@ -104,10 +108,17 @@ const here = (href: string) =>
       <a href="/account" data-account aria-current={here("/account")}>
         Account
       </a>
-      {links.map((l) => (
-        <a href={l.href} aria-current={here(l.href)}>
-          {l.label}
-        </a>
+      {MENUS.map((m) => (
+        <Fragment>
+          <p>{m.name}</p>
+          {m.links
+            .filter((l) => !l.account)
+            .map((l) => (
+              <a href={l.href} aria-current={here(l.href)}>
+                {l.name}
+              </a>
+            ))}
+        </Fragment>
       ))}
     </nav>
   </details>
