@@ -21,6 +21,29 @@ interface Version {
 /** Newest first. Only what visitors can use or notice belongs here. */
 const VERSIONS: Version[] = [
   {
+    id: "v0.4",
+    day: "2026-12-20",
+    date: "20 December 2026",
+    about: "Warnings reach you while you sign, and the proof behind them is public.",
+    changes: [
+      {
+        name: "A browser extension",
+        href: "/docs/extension",
+        text: "It checks what a site asks of your wallet before the wallet opens. If something is wrong, you read why and decide.",
+      },
+      {
+        name: "The threat list on Robinhood Chain",
+        href: "/threat-list#live",
+        text: "Search every entry, and follow one report from the moment it came in to the block it caused. Each version is sealed in a contract that can’t change old ones.",
+      },
+      {
+        name: "How a BLOCK is decided",
+        href: "/docs/rules",
+        text: "Every rule, every test case and how much of the code the tests reach.",
+      },
+    ],
+  },
+  {
     id: "v0.3",
     day: "2026-12-20",
     date: "20 December 2026",

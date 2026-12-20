@@ -42,4 +42,8 @@ export default defineConfig([
     files: ["scripts/**", "web/*.mjs", "web/public/machine/**"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
+  {
+    files: ["extension/**"],
+    languageOptions: { globals: { ...globals.browser, ...globals.webextensions, Buffer: "readonly" } },
+  },
 ]);

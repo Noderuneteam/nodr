@@ -19,7 +19,9 @@ address   keccak256(keccak256(abi.encode(uint8(0), address)))
 site      keccak256(keccak256(abi.encode(uint8(1), keccak256(name))))
 ```
 
-Sort the entries by hash and drop duplicates. Hash them in pairs, the smaller one first, until one is left. If a row has an odd number, the last one moves up unchanged. An empty list has an all-zero fingerprint, which is what you’ll see until the first report is verified.
+Sort the entries by hash and drop duplicates. Hash them in pairs, the smaller one first, until one is left. If a row has an odd number, the last one moves up unchanged. An empty list has an all-zero fingerprint.
+
+The contract `0xde7c0586bcb5071b217ca1914c04b6f67715cd5c` on Robinhood Chain keeps every fingerprint with its version, the number of entries and the time. Compare yours with `roots(version)`, or let the contract check an entry with `isDomainListed` or `isAddressListed` and the proof from `/api/v1/threats/proof`. New versions can be added. Old ones can’t be changed or removed, by us or anyone else.
 
 ## The AI’s machine
 

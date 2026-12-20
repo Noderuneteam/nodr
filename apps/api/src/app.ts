@@ -57,6 +57,8 @@ export interface ApiDeps {
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** Set by the browser itself: a web page cannot send one of these. */
+const EXTENSION_ORIGIN = /^(chrome|moz)-extension:\/\/[a-z0-9-]+$/;
 
 /** What applies to every answer, whichever route gives it. */
 function guardAll(app: App, { config, log }: ApiDeps): void {
@@ -87,7 +89,10 @@ function guardAll(app: App, { config, log }: ApiDeps): void {
   // The AI API is for programs: it takes a key, never the cookie, so there is nothing to protect there.
   app.use("/api/*", async (c, next) => {
     if (c.req.path.startsWith(`${AI_API_PATH}/`)) return next();
-    if (!SAFE_METHODS.has(c.req.method) && c.req.header("origin") !== config.APP_ORIGIN)
+    const from = c.req.header("origin") ?? "";
+    // A check reads no cookie and changes nothing, so the browser extension may ask for one too.
+    if (c.req.path.startsWith("/api/v1/check/") && EXTENSION_ORIGIN.test(from)) return next();
+    if (!SAFE_METHODS.has(c.req.method) && from !== config.APP_ORIGIN)
       return c.json({ error: "forbidden_origin" }, 403);
     await next();
   });

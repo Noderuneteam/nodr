@@ -313,3 +313,57 @@ export async function transitionRoot(
   );
   return rows.length === 1;
 }
+
+export interface ListedReport {
+  kind: ReportKind;
+  target: string;
+  reportedAt: Date;
+  decidedAt: Date;
+  entries: ActiveThreat[];
+  /** The first published root that holds what this report put on the list. Null until one is on chain. */
+  published: { root: string; version: bigint | null; txHash: string | null; at: Date } | null;
+}
+
+/** Reports that put something on the list, newest first. Says nothing about who sent them or what they wrote. */
+export async function listListedReports(q: Queryable, limit: number): Promise<ListedReport[]> {
+  const { rows } = await q.query<{
+    kind: ReportKind;
+    target: string;
+    created_at: Date;
+    decided_at: Date;
+    entries: ActiveThreat[];
+    root: string | null;
+    onchain_version: string | null;
+    tx_hash: string | null;
+    updated_at: Date | null;
+  }>(
+    `SELECT r.kind, r.target, r.created_at, r.decided_at, e.entries,
+            p.root, p.onchain_version::text, p.tx_hash, p.updated_at
+     FROM threat_reports r
+     JOIN LATERAL (
+       SELECT jsonb_agg(jsonb_build_object('kind', t.kind, 'value', t.value, 'reason', t.reason) ORDER BY t.id) AS entries
+       FROM threat_entries t WHERE t.report_id = r.id AND t.delisted_at IS NULL
+     ) e ON e.entries IS NOT NULL
+     LEFT JOIN LATERAL (
+       SELECT * FROM threat_roots x WHERE x.status = 'confirmed' AND x.created_at >= r.decided_at
+       ORDER BY x.id LIMIT 1
+     ) p ON true
+     WHERE r.status = 'verified' ORDER BY r.decided_at DESC LIMIT $1`,
+    [limit],
+  );
+  return rows.map((r) => ({
+    kind: r.kind,
+    target: r.target,
+    reportedAt: r.created_at,
+    decidedAt: r.decided_at,
+    entries: r.entries,
+    published: r.root
+      ? {
+          root: r.root,
+          version: r.onchain_version === null ? null : BigInt(r.onchain_version),
+          txHash: r.tx_hash,
+          at: r.updated_at!,
+        }
+      : null,
+  }));
+}

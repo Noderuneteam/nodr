@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Noderune warning</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body>
+    <main class="warn">
+      <h1 id="title"></h1>
+      <p class="who"><b id="host"></b> wants you to: <span id="asks"></span></p>
+      <ul id="found"></ul>
+      <div class="choices">
+        <button type="button" id="stop">Cancel it</button>
+        <button type="button" id="go" class="quiet">Go on to my wallet</button>
+      </div>
+    </main>
+    <script type="module" src="warn.js"></script>
+  </body>
+</html>

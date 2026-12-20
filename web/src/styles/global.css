@@ -1716,6 +1716,7 @@ mark {
 }
 .stack {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: clamp(2rem, 4vw, 3.25rem);
 }
 .wide {
@@ -2249,6 +2250,9 @@ mark {
 .prose > ul,
 .prose > ol {
   margin: 0 0 1.1rem;
+}
+.prose > .prose-lead + p {
+  margin-top: 2.25rem;
 }
 .prose ul,
 .prose ol {
@@ -3669,4 +3673,71 @@ mark {
   .log-when {
     position: static;
   }
+}
+
+/* The live threat list */
+.live-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 2.5rem clamp(2rem, 6vw, 6rem);
+  align-items: start;
+}
+.live-list > div > * + * {
+  margin-top: 1rem;
+}
+.live-list label {
+  display: block;
+  margin-top: 2rem;
+  font-weight: 580;
+}
+.live-list label + input {
+  margin-top: 0.5rem;
+}
+.live-list .entries {
+  list-style: none;
+  padding: 0;
+}
+.entries li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.entries span {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+.followed {
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.live-list .says {
+  min-height: 1.5em;
+  font-weight: 580;
+}
+@media (max-width: 60rem) {
+  .live-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Test cases, folded up by kind */
+.prose .cases {
+  border-top: 1px solid var(--line);
+}
+.prose .cases summary {
+  padding: 1rem 0;
+  font-weight: 580;
+  cursor: pointer;
+}
+.prose .cases td code {
+  display: block;
+  width: fit-content;
+}
+.prose .cases td code + code {
+  margin-top: 0.35rem;
+}
+.prose .rules td code {
+  overflow-wrap: normal;
 }

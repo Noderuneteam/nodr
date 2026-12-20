@@ -180,4 +180,45 @@ describe("immunity routes", () => {
     expect((await req("/api/v1/threats/dataset/abc")).status).toBe(404);
     expect((await req("/api/v1/threats/proof?kind=address&value=zzz")).status).toBe(400);
   });
+
+  it("shows the way of a listed report, without who sent it or what they wrote", async () => {
+    const cookie = await login(user);
+    const filed = (await (
+      await req("/api/v1/reports", {
+        cookie,
+        body: { kind: "domain", target: "https://evil-claim.xyz/mint", note: "my private story" },
+      })
+    ).json()) as { id: string };
+    const stories = async () => {
+      const text = await (await req("/api/v1/threats/reports")).text();
+      expect(text).not.toContain("private story");
+      expect(text.toLowerCase()).not.toContain(user.address.toLowerCase().slice(2));
+      return (JSON.parse(text) as { reports: { target: string; published: unknown }[] }).reports;
+    };
+    expect(await stories()).toEqual([]);
+    const listed = await req(`/api/v1/admin/reports/${filed.id}/decision`, {
+      cookie: await login(admin),
+      body: {
+        decision: "list",
+        reason: "hidden script",
+        targets: [{ kind: "domain", value: "evil-claim.xyz" }],
+      },
+    });
+    expect(listed.status).toBe(200);
+    expect(await stories()).toMatchObject([
+      {
+        target: "evil-claim.xyz",
+        entries: [{ value: "evil-claim.xyz", reason: "hidden script" }],
+        published: null,
+      },
+    ]);
+    const ds = buildDataset(await listActiveThreats(db));
+    const row = (await insertRoot(db, { ...ds, dataset: ds.entries }))!;
+    await transitionRoot(db, row.id, ["built"], "confirmed", {
+      chainId: 4663,
+      onchainVersion: 3n,
+      txHash: TX,
+    });
+    expect(await stories()).toMatchObject([{ published: { root: ds.root, version: "3", txHash: TX } }]);
+  });
 });

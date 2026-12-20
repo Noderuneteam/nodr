@@ -1,4 +1,5 @@
 export * from "./types.js";
+export { RULES, type Rule } from "./rules.js";
 export { classifyCode, findLookalike } from "./address.js";
 export { decodeCall, isUnlimited, PERMIT2, UNLIMITED_THRESHOLD } from "./decode-call.js";
 export {

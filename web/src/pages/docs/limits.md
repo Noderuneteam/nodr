@@ -34,7 +34,7 @@ It explains and gives opinions. That is why it has no say in the verdict.
 
 ## We are early
 
-Our own threat list is new, so it is short. Links are also checked against MetaMask’s public phishing list, which covers well-known fakes but not one that went up an hour ago. Its fingerprint isn’t published on the chain yet, and Noderune hasn’t had an outside audit. When that changes, this page changes.
+Our own threat list is new, and most of it comes from MetaMask’s list rather than from reports here. Links are also checked against MetaMask’s public phishing list, which covers well-known fakes but not one that went up an hour ago. Noderune hasn’t had an outside audit. When that changes, this page changes.
 
 ## It isn’t advice, and it isn’t Robinhood
 

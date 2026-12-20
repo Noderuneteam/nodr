@@ -1,4 +1,5 @@
 ---
+import LiveList from "../components/LiveList";
 import Report from "../components/Report";
 import TamperDemo from "../components/TamperDemo";
 import Tool from "../layouts/Tool.astro";
@@ -17,6 +18,11 @@ import Tool from "../layouts/Tool.astro";
   <section class="stack" id="try">
     <h2>Report it while you still have the link</h2>
     <Report client:load />
+  </section>
+
+  <section class="stack" id="live">
+    <h2>What is on the list today</h2>
+    <LiveList client:visible />
   </section>
 
   <section class="split">
@@ -90,16 +96,17 @@ import Tool from "../layouts/Tool.astro";
     <div>
       <p>
         Two lists do the work. A link is looked up in MetaMask’s public list of more than 127,000 phishing
-        sites, and in our own, which holds only what users here reported and a person confirmed. The proof
-        below is for ours.
+        sites, and in our own. The proof is for ours. It holds what users here reported and a person
+        confirmed, plus the sites on MetaMask’s list that use Robinhood’s name. The reason next to each entry
+        says which of the two it is.
       </p>
       <p>
         You can download the list, rebuild its fingerprint yourself and compare. Every version is kept, so an
         entry can’t disappear without a trace.
       </p>
       <p>
-        Publishing each fingerprint on Robinhood Chain is built and tested, but not switched on yet. Until
-        then you are comparing against our server, and we’d rather say so than let you assume more.
+        Each fingerprint is written to a contract on Robinhood Chain. The contract only adds versions. It has
+        no way to change or delete an old one, not even for us.
       </p>
       <p>
         <a class="more" href="/docs/verify">

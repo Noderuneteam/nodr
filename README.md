@@ -7,6 +7,7 @@ by the minute. The site is at [noderune.com](https://noderune.com).
 | Tool        | What it does                                                                                             |
 | ----------- | -------------------------------------------------------------------------------------------------------- |
 | Check       | Simulates a transaction or reads a signature request, and says what it would take from you               |
+| Extension   | Runs the same check in the browser, before the wallet opens                                              |
 | Explain     | Puts the result in plain words, with a model that runs in a verified enclave. It never decides a verdict |
 | Threat list | Reports from users, checked against the chain, published as a Merkle root that contracts can verify      |
 | Footprint   | Scores what a wallet's public history says about its owner                                               |
@@ -31,6 +32,7 @@ packages/ai         enclave attestation, secret filter, model client
 packages/immunity   report verification and the Merkle tree
 packages/privacy    stealth addresses and the footprint score
 packages/compute    machine provider and pricing
+extension           the browser extension (plain JavaScript)
 contracts           PaymentReceiver and ThreatRegistry (Solidity, Foundry)
 web                 the site (Astro, React)
 deploy              Docker Compose project and its guide
@@ -57,6 +59,7 @@ npm run lint
 npm run format:check
 npm run typecheck
 npm test
+npm run test:rules               # the rules behind Check, with coverage
 cd web && npm run check && npm run build
 ```
 

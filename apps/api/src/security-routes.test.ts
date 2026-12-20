@@ -4,6 +4,9 @@ import { addThreat, listedAddresses, listedDomain, type Db } from "@noderune/db"
 import { createTestDb } from "@noderune/db/testing";
 import { createApp } from "./app.js";
 import { loadApiConfig } from "./config.js";
+import { KnownSites } from "./known-sites.js";
+import { checkDomainHost } from "./security-routes.js";
+import { SITE_CASES } from "../../../packages/security/src/cases.js";
 
 const ORIGIN = "https://app.example.test";
 const USER = "0x1111111111111111111111111111111111111111";
@@ -19,6 +22,27 @@ const config = loadApiConfig({
 });
 
 const abi = parseAbi(["function approve(address spender, uint256 amount)"]);
+
+describe("the public cases for sites", () => {
+  it.each(SITE_CASES.map((c) => [c.name, c] as const))("%s", async (_name, c) => {
+    const r = await checkDomainHost(
+      {
+        listedDomain: () =>
+          c.down
+            ? Promise.reject(new Error("down"))
+            : Promise.resolve(c.listed ? { domain: c.listed, reason: "phishing" } : null),
+        knownSites: new KnownSites({
+          blacklist: [c.known ?? "other.example"],
+          whitelist: [],
+          fetchedAt: "2026-12-20T00:00:00.000Z",
+        }),
+      },
+      c.host,
+    );
+    expect(r.findings.map((f) => f.code)).toEqual(c.expect.codes);
+    expect(r.verdict).toBe(c.expect.verdict);
+  });
+});
 
 describe("security routes", () => {
   let db: Db;
@@ -155,6 +179,17 @@ describe("security routes", () => {
       body: JSON.stringify({ address: EOA }),
     });
     expect(cross.status).toBe(403);
+
+    const from = (origin: string, path: string) =>
+      app.request(path, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin },
+        body: JSON.stringify({ address: EOA }),
+      });
+    const extension = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+    expect((await from(extension, "/api/v1/check/address")).status).toBe(200);
+    expect((await from(extension, "/api/v1/auth/logout")).status).toBe(403);
+    expect((await from(`https://evil.test/${extension}`, "/api/v1/check/address")).status).toBe(403);
 
     const statuses: number[] = [];
     for (let i = 0; i < 31; i++) statuses.push((await post("/api/v1/check/tx", approve(EOA, 0n))).status);

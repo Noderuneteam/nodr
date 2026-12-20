@@ -74,7 +74,7 @@ description: "The full set of rules behind BLOCK and WARN. The code under each n
 
 ### On the threat list
 
-`LISTED_THREAT` gives BLOCK. It was reported, checked and confirmed by a person.
+`LISTED_THREAT` gives BLOCK. It was reported here and confirmed by a person, or it uses Robinhood’s name and is on MetaMask’s phishing list. The reason on [the list](/threat-list#live) says which.
 
 ### On MetaMask’s list of phishing sites
 

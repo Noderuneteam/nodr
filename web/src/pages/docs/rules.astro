@@ -1,0 +1,183 @@
+---
+import atLeast from "../../../../packages/security/coverage.json";
+import { CASES, SITE_CASES } from "../../../../packages/security/src/cases";
+import { RULES } from "../../../../packages/security/src/rules";
+import Docs from "../../layouts/Docs.astro";
+
+const REPO = "https://github.com/Noderuneteam/nodr/blob/main/";
+const cases = [...CASES, ...SITE_CASES.map((c) => ({ ...c, kind: "site" as const }))];
+const block = RULES.filter((r) => r.gives !== "WARN");
+const warn = RULES.filter((r) => r.gives === "WARN");
+const groups = (["transaction", "signature", "address", "site"] as const).map((kind) => ({
+  kind,
+  list: cases.filter((c) => c.kind === kind),
+}));
+const NAMES = { transaction: "Transactions", signature: "Signatures", address: "Addresses", site: "Sites" };
+const blocked = cases.filter((c) => c.expect.verdict === "BLOCK").length;
+
+/** A long code may only break after an underscore. */
+const code = (name: string) => `<code>${name.replaceAll("_", "_<wbr>")}</code>`;
+
+const frontmatter = {
+  title: "How a BLOCK is decided",
+  description:
+    "The exact rules behind a verdict, every public test case, and how much of the code the tests reach.",
+};
+const headings = [
+  ["the-decision", "The decision"],
+  ["rules-that-block", "Rules that block"],
+  ["rules-that-warn", "Rules that warn"],
+  ["test-cases", "Test cases"],
+  ["test-coverage", "Test coverage"],
+  ["what-the-tests-dont-show", "What the tests don’t show"],
+].map(([slug, text]) => ({ depth: 2, slug, text }));
+---
+
+<Docs frontmatter={frontmatter} headings={headings}>
+  <p>
+    This page is built from <a href={`${REPO}packages/security/src/rules.ts`}>the rule list</a> and{" "}
+    <a href={`${REPO}packages/security/src/cases.ts`}>the test cases</a> in our public code. For the same
+    warnings in plain words, see <a href="/docs/findings">Every warning explained</a>.
+  </p>
+
+  <h2 id="the-decision">The decision</h2>
+  <ol>
+    <li>
+      The request is read: who gets what, which permissions it gives, and whether it hands over the wallet.
+    </li>
+    <li>
+      A transaction is run against the current state of Robinhood Chain without sending it. What that shows is
+      added to what the request says. If the two disagree about a permission, the wider one counts.
+    </li>
+    <li>
+      Every address involved is looked up: does it have code, is it on the{" "}
+      <a href="/threat-list">threat list</a>, does it imitate one you know?
+    </li>
+    <li>
+      One rule that blocks makes it BLOCK. Otherwise one that warns makes it WARN. Otherwise it’s ALLOW.
+    </li>
+  </ol>
+  <p>
+    There is no score and no model in this. The same request in the same state of the chain always gives the
+    same verdict. The AI can explain a verdict and has no way to change one. If a check can’t run, the verdict
+    is BLOCK.
+  </p>
+
+  <h2 id="rules-that-block">Rules that block</h2>
+  <table class="rules">
+    <thead>
+      <tr>
+        <th>Rule</th>
+        <th>When</th>
+      </tr>
+    </thead>
+    <tbody>
+      {block.map((r) => (
+        <tr>
+          <td>
+            <Fragment set:html={code(r.code)} />
+          </td>
+          <td>{r.when}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+
+  <h2 id="rules-that-warn">Rules that warn</h2>
+  <table class="rules">
+    <thead>
+      <tr>
+        <th>Rule</th>
+        <th>When</th>
+      </tr>
+    </thead>
+    <tbody>
+      {warn.map((r) => (
+        <tr>
+          <td>
+            <Fragment set:html={code(r.code)} />
+          </td>
+          <td>{r.when}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+
+  <h2 id="test-cases">Test cases</h2>
+  <p>
+    {cases.length} cases, of which {blocked} must end in BLOCK. Each one names the exact rules that have to
+    answer, so a rule that fires too often fails the test as well. Every rule has at least one case in every
+    kind of check it applies to.
+  </p>
+  {groups.map((g) => (
+    <details class="cases">
+      <summary>
+        {NAMES[g.kind]}, {g.list.length} cases
+      </summary>
+      <table class="rules">
+        <thead>
+          <tr>
+            <th>What goes in</th>
+            <th>Must give</th>
+            <th>Because of</th>
+          </tr>
+        </thead>
+        <tbody>
+          {g.list.map((c) => (
+            <tr>
+              <td>{c.name}</td>
+              <td>{c.expect.verdict}</td>
+              <td>
+                {c.expect.codes.length
+                  ? c.expect.codes.map((x) => <Fragment set:html={code(x)} />)
+                  : "Nothing found"}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  ))}
+
+  <h2 id="test-coverage">Test coverage</h2>
+  <p>The tests run on every change. A change is refused when they reach less of the rule code than this:</p>
+  <table>
+    <thead>
+      <tr>
+        <th>Part of the code</th>
+        <th>At least</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Lines</td>
+        <td>{atLeast.lines}%</td>
+      </tr>
+      <tr>
+        <td>Branches, the either-or points in the code</td>
+        <td>{atLeast.branches}%</td>
+      </tr>
+      <tr>
+        <td>Functions</td>
+        <td>{atLeast.functions}%</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    This counts <code>packages/security</code>, where requests are read and judged.{" "}
+    <a href="https://github.com/Noderuneteam/nodr/actions">The results of every run are public.</a> To repeat
+    it yourself:
+  </p>
+  <pre><code>git clone https://github.com/Noderuneteam/nodr
+cd nodr
+npm ci
+npm run test:rules</code></pre>
+
+  <h2 id="what-the-tests-dont-show">What the tests don’t show</h2>
+  <p>
+    They show that the rules do what this page says. They don’t show that the rules catch every scam, and we
+    have no measured catch rate to offer. The chain is played by a stand-in during the tests. Nobody outside
+    Noderune has audited the code yet. If you find a request that gets the wrong verdict,{" "}
+    <a href="https://github.com/Noderuneteam/nodr/issues">open an issue</a>.
+  </p>
+</Docs>

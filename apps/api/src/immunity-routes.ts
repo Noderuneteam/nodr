@@ -8,6 +8,7 @@ import {
   latestConfirmedRoot,
   latestRoot,
   listAccountReports,
+  listListedReports,
   listReviewQueue,
   normalizeDomain,
   ReportLimitError,
@@ -158,6 +159,27 @@ export function registerImmunityRoutes(app: App, kit: RouteKit, db: Db, cfg: Imm
     const ds = await getRootDataset(db, id);
     if (!ds) return c.json({ error: "not_found" }, 404);
     return c.json({ root: publicRoot(ds.root), entries: ds.dataset });
+  });
+
+  /** What became of reports that led to a listing, so anyone can follow one from start to block. */
+  app.get("/api/v1/threats/reports", kit.limitIp("threat-reports", 60), async (c) => {
+    const rows = await listListedReports(db, 20);
+    c.header("Cache-Control", "public, max-age=60");
+    return c.json({
+      reports: rows.map((r) => ({
+        kind: r.kind,
+        target: r.target,
+        reportedAt: r.reportedAt.toISOString(),
+        decidedAt: r.decidedAt.toISOString(),
+        entries: r.entries,
+        published: r.published && {
+          root: r.published.root,
+          version: r.published.version?.toString() ?? null,
+          txHash: r.published.txHash,
+          at: r.published.at.toISOString(),
+        },
+      })),
+    });
   });
 
   // ---- Review (admins only) ----

@@ -14,6 +14,7 @@ These answer plain `GET` requests with JSON. Limits are per network address.
 | `/api/v1/threats/root`                         | The latest fingerprint, and the latest one on chain                                            | 120        |
 | `/api/v1/threats/dataset/<id>`                 | The full list behind a fingerprint                                                             | 30         |
 | `/api/v1/threats/proof?kind=address&value=0x…` | Proof that an entry is listed, once the list is on chain                                       | 120        |
+| `/api/v1/threats/reports`                      | Reports that led to an entry, with the fingerprint that sealed them. Never who reported        | 120        |
 | `/api/v1/ai/attestation`                       | The papers of the AI’s machine                                                                 | 30         |
 | `/api/v1/compute/offers`                       | Machines, system images and live rates                                                         | 60         |
 

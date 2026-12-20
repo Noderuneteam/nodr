@@ -1,0 +1,116 @@
+---
+import Docs from "../../layouts/Docs.astro";
+import { EXTENSION, EXTENSION_HASH, EXTENSION_VERSION } from "../../lib/extension-zip";
+
+const frontmatter = {
+  title: "Warnings before your wallet opens",
+  description:
+    "The browser extension checks what a site asks of your wallet, and speaks up before you can sign it.",
+};
+const headings = [
+  ["install-it", "Install it"],
+  ["what-happens-when-a-site-asks", "What happens when a site asks"],
+  ["what-it-checks", "What it checks"],
+  ["what-leaves-your-browser", "What leaves your browser"],
+  ["what-it-cant-do", "What it can’t do"],
+].map(([slug, text]) => ({ depth: 2, slug, text }));
+---
+
+<Docs frontmatter={frontmatter} headings={headings}>
+  <h2 id="install-it">Install it</h2>
+  <p>
+    It works in Chrome, Edge, Brave and other Chromium browsers from version 119. It isn’t in the Chrome Web
+    Store yet, so you load it by hand:
+  </p>
+  <ol>
+    <li>
+      <a href="/extension/noderune-extension.zip">Download version {EXTENSION_VERSION}</a> (
+      {Math.ceil(EXTENSION.length / 1024)} KB) and unpack it into a folder you keep.
+    </li>
+    <li>
+      Open <code>chrome://extensions</code> and switch on <strong>Developer mode</strong>.
+    </li>
+    <li>
+      Press <strong>Load unpacked</strong> and choose the folder <code>noderune-extension</code>.
+    </li>
+    <li>Reload the sites you already had open.</li>
+  </ol>
+  <p>
+    Only take it from this page. The SHA-256 of the file is <code>{EXTENSION_HASH}</code>. It is plain
+    JavaScript, and{" "}
+    <a href="https://github.com/Noderuneteam/nodr/tree/main/extension">the same files are public</a>. An
+    extension loaded by hand doesn’t update itself, so look here now and then.
+  </p>
+
+  <h2 id="what-happens-when-a-site-asks">What happens when a site asks</h2>
+  <ol>
+    <li>The site asks your wallet to connect, sign or send. The extension holds the request.</li>
+    <li>
+      It checks the site’s name, and the transaction or signature with{" "}
+      <a href="/docs/rules">the same rules</a> as the check page.
+    </li>
+    <li>If nothing was found, your wallet opens as usual and you notice nothing.</li>
+    <li>
+      If something was found, a window of our own says what it is. Your wallet stays closed until you decide.
+      Going past a BLOCK takes two presses.
+    </li>
+  </ol>
+  <p>
+    When a check gets no answer, you are told so. It never counts as a yes. The wallet then gets exactly what
+    was checked, even if the site changes the request in the meantime.
+  </p>
+
+  <h2 id="what-it-checks">What it checks</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>The site asks for</th>
+        <th>On Robinhood Chain</th>
+        <th>On other chains</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>A connection to your wallet</td>
+        <td>The site</td>
+        <td>The site</td>
+      </tr>
+      <tr>
+        <td>A transaction, or up to 10 at once</td>
+        <td>The site and every transaction</td>
+        <td>The site</td>
+      </tr>
+      <tr>
+        <td>A signature with fields (EIP-712)</td>
+        <td>The site and the signature</td>
+        <td>The site</td>
+      </tr>
+      <tr>
+        <td>A plain message</td>
+        <td colspan="2">The site, raw data nobody can read, and sign-ins that belong to another site</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2 id="what-leaves-your-browser">What leaves your browser</h2>
+  <p>
+    For each request above, the name of the site and the transaction or signature go to noderune.com to be
+    checked, including the address of your wallet. Plain messages stay in your browser. We{" "}
+    <a href="/docs/data">don’t store any of it</a>. The pages you visit and what you type there are never
+    read.
+  </p>
+  <p>
+    The browser says the extension can read data on all websites. It needs that to stand between any site and
+    your wallet.
+  </p>
+
+  <h2 id="what-it-cant-do">What it can’t do</h2>
+  <ul>
+    <li>It doesn’t see wallets on your phone that you connect with a QR code.</li>
+    <li>It doesn’t see what you do inside the wallet itself, such as a transfer you start there.</li>
+    <li>A site built to get around this extension may find a way. Keep reading what your wallet shows.</li>
+    <li>
+      No warning means nothing was found. <a href="/docs/limits">It isn’t a promise.</a>
+    </li>
+  </ul>
+</Docs>
