@@ -11,6 +11,7 @@ const INKS: Record<Theme, Record<string, Inks>> = {
     ai: ["#6fc3ff", "#8a8cff", "#f08cff"],
     privacy: ["#ff86b8", "#ffb07a", "#ffe27a"],
     machines: ["#ffb52e", "#ffe08a", "#7fe6c4"],
+    agents: ["#7fe6c4", "#6fc3ff", "#d8f24a"],
   },
   dawn: {
     check: ["#c4381a", "#b01a5e", "#5b3bb0"],
@@ -18,6 +19,7 @@ const INKS: Record<Theme, Record<string, Inks>> = {
     ai: ["#1257a8", "#3a35b0", "#8a2a9c"],
     privacy: ["#b02560", "#b0521a", "#8a6a00"],
     machines: ["#9a5c00", "#7a6a10", "#0e7a5c"],
+    agents: ["#0e7a5c", "#1257a8", "#6b7a00"],
   },
 };
 const PAGE: Record<Theme, string> = { night: "#000000", dawn: "#f1f2ef" };

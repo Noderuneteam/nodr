@@ -111,6 +111,9 @@ services:
       - .env
       - path: ai.env
         required: false
+      # The guard's key for agent wallets. Only this service reads it.
+      - path: guard.env
+        required: false
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER:-noderune}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-noderune}
       API_HOST: 0.0.0.0

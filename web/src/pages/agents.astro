@@ -1,0 +1,111 @@
+---
+import AgentWallet from "../components/AgentWallet";
+import Seat from "../components/Seat";
+import Tool from "../layouts/Tool.astro";
+
+const shell = [
+  ["$ wallet status", "in"],
+  ['"leftToday": "7.5"', "out"],
+  ["$ wallet pay 2.50 USDG 0x52…e1", "in"],
+  ['"paid": "2.50"', "out"],
+  ["$ wallet pay 40 USDG 0x52…e1", "in"],
+  ["Over the owner's limit: at most 5 USDG per payment.", "out"],
+];
+---
+
+<Tool
+  share="agents"
+  title="Agents: Noderune"
+  description="A wallet on Robinhood Chain that your AI agent can pay from, up to the limits you set. Every payment is checked first, and only you can take the money out."
+  heading="Give your agent an allowance, not your wallet."
+  lead="An agent wallet is a contract you own. Your agent can pay from it up to the limits you set, and every payment is checked before it goes out."
+  plate="rosette"
+  inks="agents"
+  guide={{ href: "/docs/agent-wallet", label: "How to set one up, step by step" }}
+>
+  <section id="try" class="stack">
+    <h2>Set it up</h2>
+    <AgentWallet client:load />
+  </section>
+
+  <Seat client:load />
+
+  <section class="split" id="machine">
+    <div>
+      <h2>Use it on any machine</h2>
+      <p>
+        The tool is one file and needs Node 22 or newer. It makes the agent’s own key on that machine, and the
+        key stays there.
+      </p>
+      <code class="codebox" translate="no">
+        curl -fsSLO https://noderune.com/machine/wallet-1.mjs
+      </code>
+      <code class="codebox" translate="no">
+        node wallet-1.mjs address
+      </code>
+      <p>
+        Put that address in above. On a machine that came with the tool, the command is just{" "}
+        <code>wallet</code>.
+      </p>
+      <p>
+        Claude Code, Codex and other agents can use it by themselves.{" "}
+        <a class="more" href="/docs/agent-wallet#let-the-agent-do-it">
+          How to connect them
+        </a>
+      </p>
+    </div>
+    <div class="shell waits" aria-label="Example session">
+      {shell.map(([line, kind], i) => (
+        <p class={kind} style={`--row:${i}`}>
+          {line}
+        </p>
+      ))}
+    </div>
+  </section>
+
+  <section class="how">
+    <h2>What stands between the agent and your money</h2>
+    <ol class="waits">
+      <li>
+        <strong>The contract keeps your limits.</strong> Most per payment, most per day, and an end date. No
+        agent and no server of ours can go past them.
+      </li>
+      <li>
+        <strong>Our check signs every payment.</strong> A listed scam address, a look-alike of an address it
+        paid before, or a payment that would fail gets no signature, so the contract refuses it.
+      </li>
+      <li>
+        <strong>Our signature alone moves nothing.</strong> It only counts when your agent sends that exact
+        payment, and it works once.
+      </li>
+      <li>
+        <strong>You can take everything out alone.</strong> At any time and without us, even if Noderune is
+        gone.
+      </li>
+    </ol>
+  </section>
+
+  <section class="plain">
+    <h2>Know this before you put money in</h2>
+    <div>
+      <p>
+        <strong>Nobody outside has audited the contract yet.</strong> The code and its tests are public. Put
+        in only what you could stand to lose.
+      </p>
+      <p>
+        <strong>An agent can still pay the wrong person.</strong> If a web page talks it into paying an
+        address nobody has reported, the check won’t know. Your limits are what caps the damage.
+      </p>
+      <p>
+        <strong>It pays, and nothing else.</strong> The agent chooses a token, an amount and who gets it. It
+        cannot approve spending or start a trade.
+      </p>
+      <p>
+        <strong>If our check is down, the agent can’t pay.</strong> You still can.{" "}
+        <a class="more" href="/docs/agent-wallet#what-can-go-wrong">
+          What can go wrong, in detail
+        </a>
+      </p>
+    </div>
+  </section>
+</Tool>

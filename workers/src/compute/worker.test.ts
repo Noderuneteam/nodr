@@ -89,6 +89,107 @@ describe("GPU rental worker", () => {
     await db.close();
   });
 
+  describe("agent seats", () => {
+    const WEEK = 7 * 86_400_000;
+    const PRICE_OF_WEEK = 5_000_000n;
+    const seat = (accountId: string, total = 2) =>
+      order(accountId, 7 * 1440, {
+        offerId: "box-2",
+        imageId: "agent-wallet",
+        gpuTypeId: "cpu:cpu3c:2",
+        costPerHourMicro: 63_000n,
+        pricePerHourMicro: 29_762n, // below cost on purpose
+        reserveMicro: PRICE_OF_WEEK,
+        capitalMicro: 0n, // the number of seats counts, not this
+        seat: { total },
+      });
+    const started = async (accountId: string) => {
+      const j = await seat(accountId);
+      await tick();
+      advance(30_000);
+      await tick();
+      expect((await job(j.id)).status).toBe("running");
+      return j;
+    };
+    const end = async (id: string) => {
+      await tick();
+      await tick();
+      return job(id);
+    };
+
+    it("runs the whole week for one price", async () => {
+      const j = await started(me);
+      expect(await getBalance(db, me)).toBe(5_000_000n);
+      advance(WEEK - 60_000);
+      await tick();
+      expect((await job(j.id)).status).toBe("running");
+      advance(60_000);
+      expect(await end(j.id)).toMatchObject({
+        status: "stopped",
+        stopReason: "deadline",
+        chargedMicro: PRICE_OF_WEEK,
+      });
+      expect(await getBalance(db, me)).toBe(5_000_000n);
+    });
+
+    it("costs nothing when stopped on the first day, and the full price after it", async () => {
+      const a = await started(me);
+      advance(86_400_000);
+      await requestComputeStop(db, a.id, me, clock);
+      expect((await end(a.id)).chargedMicro).toBe(0n);
+      expect(await getBalance(db, me)).toBe(10_000_000n);
+      const b = await started(other);
+      advance(86_400_000 + 61_000);
+      await requestComputeStop(db, b.id, other, clock);
+      expect((await end(b.id)).chargedMicro).toBe(PRICE_OF_WEEK);
+    });
+
+    it("charges only the part that ran when the machine was lost", async () => {
+      const j = await started(me);
+      advance(WEEK / 2);
+      provider.machines.delete((await job(j.id)).providerJobId!);
+      expect(await end(j.id)).toMatchObject({
+        stopReason: "provider_lost",
+        chargedMicro: PRICE_OF_WEEK / 2n,
+      });
+    });
+
+    it("sells one per account and not more than there are", async () => {
+      const a = await started(me);
+      await expect(seat(me)).rejects.toMatchObject({ reason: "open_job_exists" });
+      await expect(seat(other, 1)).rejects.toMatchObject({ reason: "seats_full" });
+      // Beside a seat an account can still rent by the hour, and only seats cannot be extended.
+      await order(me);
+      await expect(
+        extendComputeJob(db, {
+          jobId: a.id,
+          accountId: me,
+          extraSeconds: 600,
+          maxTotalSeconds: 10_000_000,
+          reserveFor: reservationFor,
+          extraWorstCostMicro: () => 0n,
+          capitalMicro: 10n ** 12n,
+          now: clock,
+        }),
+      ).rejects.toMatchObject({ reason: "seat" });
+      // Given back for free: open for someone else, but not for the same account again.
+      await requestComputeStop(db, a.id, me, clock);
+      await end(a.id);
+      await expect(seat(me)).rejects.toMatchObject({ reason: "seat_used" });
+      expect((await seat(other, 1)).seatPriceMicro).toBe(PRICE_OF_WEEK);
+    });
+
+    it("does not count time that already ran against the provider balance", async () => {
+      await started(me);
+      advance(6 * 86_400_000);
+      // Left to pay for the seat: one day and the allowance, about 1.54 dollars. The new hour needs 0.94.
+      deps.provider = { ...provider, balanceMicro: async () => 2_600_000n };
+      const j = await order(other);
+      await tick();
+      expect((await job(j.id)).status).toBe("launching");
+    });
+  });
+
   it("launches, runs, stops on request and charges only the minutes used", async () => {
     const j = await order(me, 60);
     expect(await getBalance(db, me)).toBe(9_000_000n); // the full hour is held

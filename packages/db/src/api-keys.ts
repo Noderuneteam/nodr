@@ -7,13 +7,22 @@ export const MAX_API_KEYS = 10;
 export const MAX_OPEN_AI_CALLS = 5;
 
 const TODAY = "date_trunc('day', now() AT TIME ZONE 'utc') AT TIME ZONE 'utc'";
+/** What key k used today: answers and rentals, at their price or, while they run, at the most they can cost. */
+const USED_TODAY = `(
+  (SELECT COALESCE(SUM(COALESCE(charged_micro, held_micro)), 0) FROM ai_calls
+   WHERE key_id = k.id AND created_at >= ${TODAY})
+  + (SELECT COALESCE(SUM(COALESCE(j.charged_micro, r.amount_micro)), 0)
+     FROM compute_jobs j JOIN reservations r ON r.id = j.reservation_id
+     WHERE j.api_key_id = k.id AND j.created_at >= ${TODAY}))`;
 
 export interface ApiKeyView {
   id: string;
   name: string;
   hint: string;
   dailyLimitMicro: bigint;
-  /** Charged today, plus the most that answers still on their way can cost. */
+  /** May this key rent machines? */
+  canRent: boolean;
+  /** Charged today, plus the most that answers on their way and running rentals can cost. */
   usedTodayMicro: bigint;
   callsToday: number;
   createdAt: string;
@@ -23,7 +32,14 @@ export interface ApiKeyView {
 /** Null when the account already has as many keys as it may have. */
 export async function createApiKey(
   db: Db,
-  k: { accountId: string; name: string; keyHash: string; hint: string; dailyLimitMicro: bigint },
+  k: {
+    accountId: string;
+    name: string;
+    keyHash: string;
+    hint: string;
+    dailyLimitMicro: bigint;
+    canRent?: boolean;
+  },
 ): Promise<string | null> {
   return db.tx(async (q) => {
     await lockAccount(q, k.accountId);
@@ -33,9 +49,9 @@ export async function createApiKey(
     );
     if (Number(rows[0]!.n) >= MAX_API_KEYS) return null;
     const made = await q.query<{ id: string }>(
-      `INSERT INTO api_keys (account_id, name, key_hash, hint, daily_limit_micro)
-       VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-      [k.accountId, k.name, k.keyHash, k.hint, big(k.dailyLimitMicro)],
+      `INSERT INTO api_keys (account_id, name, key_hash, hint, daily_limit_micro, can_rent)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [k.accountId, k.name, k.keyHash, k.hint, big(k.dailyLimitMicro), k.canRent ?? false],
     );
     return made.rows[0]!.id;
   });
@@ -47,16 +63,18 @@ export async function listApiKeys(q: Queryable, accountId: string): Promise<ApiK
     name: string;
     hint: string;
     cap: string;
+    can_rent: boolean;
     used: string;
     calls: string;
     created_at: Date | string;
     last_used_at: Date | string | null;
   }>(
-    `SELECT k.id, k.name, k.hint, k.daily_limit_micro::text AS cap, k.created_at, k.last_used_at,
-            COALESCE(SUM(COALESCE(c.charged_micro, c.held_micro)), 0)::text AS used, count(c.id)::text AS calls
-     FROM api_keys k LEFT JOIN ai_calls c ON c.key_id = k.id AND c.created_at >= ${TODAY}
+    `SELECT k.id, k.name, k.hint, k.daily_limit_micro::text AS cap, k.can_rent, k.created_at, k.last_used_at,
+            ${USED_TODAY}::text AS used,
+            (SELECT count(*) FROM ai_calls WHERE key_id = k.id AND created_at >= ${TODAY})::text AS calls
+     FROM api_keys k
      WHERE k.account_id = $1 AND k.revoked_at IS NULL
-     GROUP BY k.id ORDER BY k.created_at, k.id`,
+     ORDER BY k.created_at, k.id`,
     [accountId],
   );
   return rows.map((r) => ({
@@ -64,6 +82,7 @@ export async function listApiKeys(q: Queryable, accountId: string): Promise<ApiK
     name: r.name,
     hint: r.hint,
     dailyLimitMicro: BigInt(r.cap),
+    canRent: r.can_rent,
     usedTodayMicro: BigInt(r.used),
     callsToday: Number(r.calls),
     createdAt: new Date(r.created_at).toISOString(),
@@ -83,12 +102,44 @@ export async function revokeApiKey(q: Queryable, accountId: string, id: string):
 export async function findApiKey(
   q: Queryable,
   keyHash: string,
-): Promise<{ keyId: string; accountId: string } | null> {
-  const { rows } = await q.query<{ id: string; account_id: string }>(
-    "SELECT id, account_id FROM api_keys WHERE key_hash = $1 AND revoked_at IS NULL",
+): Promise<{ keyId: string; accountId: string; address: string; canRent: boolean } | null> {
+  const { rows } = await q.query<{ id: string; account_id: string; address: string; can_rent: boolean }>(
+    `SELECT k.id, k.account_id, a.address, k.can_rent FROM api_keys k JOIN accounts a ON a.id = k.account_id
+     WHERE k.key_hash = $1 AND k.revoked_at IS NULL`,
     [keyHash],
   );
-  return rows[0] ? { keyId: rows[0].id, accountId: rows[0].account_id } : null;
+  const r = rows[0];
+  return r ? { keyId: r.id, accountId: r.account_id, address: r.address, canRent: r.can_rent } : null;
+}
+
+/**
+ * For a rental ordered with a key, inside the transaction that makes it: throws KeyRefusedError when the
+ * key is gone, may not rent, or would go over its day. Takes the account lock, so an answer ordered at
+ * the same moment cannot use the same money.
+ */
+export async function spendFromKey(
+  q: Queryable,
+  c: { keyId: string; accountId: string; amountMicro: bigint },
+): Promise<void> {
+  await lockAccount(q, c.accountId);
+  const { rows } = await q.query<{ cap: string; used: string }>(
+    `SELECT k.daily_limit_micro::text AS cap, ${USED_TODAY}::text AS used FROM api_keys k
+     WHERE k.id = $1 AND k.account_id = $2 AND k.revoked_at IS NULL AND k.can_rent`,
+    [c.keyId, c.accountId],
+  );
+  if (!rows[0]) throw new KeyRefusedError("revoked");
+  const left = BigInt(rows[0].cap) - BigInt(rows[0].used);
+  if (c.amountMicro > left) throw new KeyRefusedError("key_limit", left > 0n ? left : 0n);
+  await q.query("UPDATE api_keys SET last_used_at = now() WHERE id = $1", [c.keyId]);
+}
+
+export class KeyRefusedError extends Error {
+  constructor(
+    readonly reason: "revoked" | "key_limit",
+    readonly leftMicro: bigint = 0n,
+  ) {
+    super(`key refused: ${reason}`);
+  }
 }
 
 export class AiCallRefusedError extends Error {
@@ -116,8 +167,7 @@ export async function openAiCall(
     await q.query("SELECT pg_advisory_xact_lock(4663002)");
     const { rows } = await q.query<{ cap: string; used: string; open: string; everyone: string }>(
       `SELECT k.daily_limit_micro::text AS cap,
-              (SELECT COALESCE(SUM(COALESCE(charged_micro, held_micro)), 0) FROM ai_calls
-               WHERE key_id = k.id AND created_at >= ${TODAY})::text AS used,
+              ${USED_TODAY}::text AS used,
               (SELECT count(*) FROM ai_calls WHERE account_id = k.account_id AND closed_at IS NULL)::text AS open,
               (SELECT COALESCE(SUM(COALESCE(charged_micro, held_micro)), 0) FROM ai_calls
                WHERE created_at >= ${TODAY})::text AS everyone

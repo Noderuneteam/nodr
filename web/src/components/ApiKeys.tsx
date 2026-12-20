@@ -8,6 +8,7 @@ interface Key {
   name: string;
   hint: string;
   dailyLimitUsd: string;
+  canRent: boolean;
   usedTodayMicro: string;
   callsToday: number;
   lastUsedAt: string | null;
@@ -54,7 +55,8 @@ function Keys() {
   const [desk, setDesk] = useState<Desk | null>(null);
   const [name, setName] = useState("");
   const [limit, setLimit] = useState("1");
-  const [made, setMade] = useState<{ name: string; key: string } | null>(null);
+  const [canRent, setCanRent] = useState(false);
+  const [made, setMade] = useState<{ name: string; key: string; canRent: boolean } | null>(null);
   const [copied, setCopied] = useState(false);
   const [sure, setSure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -93,11 +95,12 @@ function Keys() {
     if (!name.trim()) return setSays("Give the key a name, so you can tell it apart later.");
     void act(async () => {
       const { key } = await api<{ key: string }>("ai/keys", {
-        body: { name: name.trim(), dailyLimitUsd: limit.trim().replace(",", ".") },
+        body: { name: name.trim(), dailyLimitUsd: limit.trim().replace(",", "."), canRent },
       });
-      setMade({ name: name.trim(), key });
+      setMade({ name: name.trim(), key, canRent });
       setCopied(false);
       setName("");
+      setCanRent(false);
     });
   };
   const stop = (id: string) =>
@@ -136,6 +139,15 @@ function Keys() {
           onChange={(e) => setLimit(e.target.value)}
         />
         <p className="aside">A day ends at midnight UTC. Whoever has the key can spend this much.</p>
+        <label className="tick">
+          <input type="checkbox" checked={canRent} onChange={(e) => setCanRent(e.target.checked)} />
+          <span>
+            It may also rent machines
+            <small>
+              <a href="/docs/gpu-api">How an agent does that</a>
+            </small>
+          </span>
+        </label>
         <button type="submit" className="button" aria-disabled={busy || !desk.open}>
           Make a key
         </button>
@@ -170,6 +182,14 @@ function Keys() {
               <dd>
                 <code translate="no">{BASE}</code>
               </dd>
+              {made.canRent && (
+                <>
+                  <dt>To rent machines</dt>
+                  <dd>
+                    <code translate="no">https://noderune.com/api/gpu/mcp</code>
+                  </dd>
+                </>
+              )}
             </dl>
             <button type="button" className="quiet" onClick={() => setMade(null)}>
               I have it, hide the key
@@ -187,6 +207,7 @@ function Keys() {
                 </p>
                 <p className="aside">
                   {dollars(cents(BigInt(k.usedTodayMicro)))} of {dollars(k.dailyLimitUsd)} used today.{" "}
+                  {k.canRent && "May rent machines. "}
                   {k.lastUsedAt ? `Last used ${when(k.lastUsedAt)}.` : "Never used."}
                 </p>
                 {sure === k.id ? (

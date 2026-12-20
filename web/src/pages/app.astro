@@ -1,0 +1,16 @@
+---
+import App from "../components/App";
+import Header from "../components/Header.astro";
+import Base from "../layouts/Base.astro";
+---
+
+<Base
+  share="app"
+  title="App: Noderune"
+  description="Rent a GPU and run image, speech and training programs in your browser. Disks, agent wallet, API keys and checks in one place."
+>
+  <Header bare />
+  <main id="main" class="tool">
+    <App client:load />
+  </main>
+</Base>

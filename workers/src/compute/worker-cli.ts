@@ -5,8 +5,9 @@ import {
   loadComputeConfig,
   type ComputeProvider,
 } from "@noderune/compute";
-import { createPgDb } from "@noderune/db";
+import { createPgDb, forgetIdle } from "@noderune/db";
 import { createLogger, safeErrorText, sleep } from "../runtime.js";
+import { sweepVolumes, tickDisks } from "./disks.js";
 import { refreshOffers, sweepOrphans, tickCompute } from "./worker.js";
 
 const TICK_MS = 15_000;
@@ -61,9 +62,17 @@ async function main(): Promise<void> {
     list: async () => [],
     terminate: async () => {},
     setStopAt: async () => {},
+    createVolume: async () => {
+      throw new Error("compute is off");
+    },
+    listVolumes: async () => [],
+    deleteVolume: async () => {},
     balanceMicro: async () => 0n,
   };
   const deps = { db, provider: provider ?? off, config, log };
+
+  // Nobody watched the GPUs while this was down, so nothing is known about that time.
+  await forgetIdle(db);
 
   let lastOffers = 0;
   let lastSweep = 0;
@@ -83,9 +92,15 @@ async function main(): Promise<void> {
     } catch (err) {
       log("tick.failed", { error: safeErrorText(err) });
     }
+    try {
+      await tickDisks(deps);
+    } catch (err) {
+      log("disks.failed", { error: safeErrorText(err) });
+    }
     if (provider && now - lastSweep >= SWEEP_EVERY_MS) {
       try {
         await sweepOrphans(deps);
+        await sweepVolumes(deps);
       } catch (err) {
         log("sweep.failed", { error: safeErrorText(err) });
       }

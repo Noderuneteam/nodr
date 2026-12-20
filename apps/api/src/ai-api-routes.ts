@@ -49,6 +49,8 @@ const newKey = z.object({
     .regex(/^\d{1,4}(\.\d{1,2})?$/)
     .transform(usd)
     .refine((v) => v >= 10_000n && v <= 1_000_000_000n, "between 0.01 and 1000"),
+  /** Such a key can also rent machines. */
+  canRent: z.boolean().default(false),
 });
 
 export interface AiApiOptions {
@@ -216,6 +218,7 @@ export function registerAiApiRoutes(
         keyHash: sha256(key),
         hint: key.slice(-4),
         dailyLimitMicro: b.dailyLimitUsd,
+        canRent: b.canRent,
       });
       // The only time the key itself leaves the server. We keep a hash.
       return id ? c.json({ id, key }, 201) : c.json({ error: "too_many_keys" }, 409);

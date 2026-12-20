@@ -32,8 +32,9 @@ packages/ai         enclave attestation, secret filter, model client
 packages/immunity   report verification and the Merkle tree
 packages/privacy    stealth addresses and the footprint score
 packages/compute    machine provider and pricing
+packages/agent-wallet  the wallet tool agents pay with
 extension           the browser extension (plain JavaScript)
-contracts           PaymentReceiver and ThreatRegistry (Solidity, Foundry)
+contracts           PaymentReceiver, ThreatRegistry and AgentWallet (Solidity, Foundry)
 web                 the site (Astro, React)
 deploy              Docker Compose project and its guide
 ```

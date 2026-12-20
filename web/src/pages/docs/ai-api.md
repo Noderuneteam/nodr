@@ -112,4 +112,4 @@ Unlike the [message check](/docs/ai), nothing is taken out of your text here. Do
 
 ## If a key gets out
 
-[Switch it off](/ai#keys) and make a new one. The most someone could have spent is the key’s limit for that day. A key can’t withdraw money, rent a machine or see your account.
+[Switch it off](/ai#keys) and make a new one. The most someone could have spent is the key’s limit for that day. A key can’t withdraw money or see your account. It can only [rent a machine](/docs/gpu-api) if you allowed that when you made it.

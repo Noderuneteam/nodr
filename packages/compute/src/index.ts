@@ -5,3 +5,7 @@ export * from "./catalog.js";
 export * from "./config.js";
 export * from "./runpod.js";
 export * from "./mock.js";
+export * from "./seat.js";
+export * from "./disk.js";
+export { WEB_PORT, webLink } from "./gate.js";
+export { WALLET_HASH, WALLET_URL } from "./setups.js";

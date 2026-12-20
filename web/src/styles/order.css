@@ -1,0 +1,249 @@
+/* Choosing a machine: the choices on the left, what it comes to on the right. */
+.order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem);
+  gap: 3rem clamp(2rem, 5vw, 4.5rem);
+  align-items: start;
+}
+.order-in {
+  display: grid;
+  gap: 2.75rem;
+  min-width: 0;
+}
+.order fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.order legend,
+.order .line > label {
+  padding: 0;
+  margin-bottom: 0.9rem;
+  font-size: 1.25rem;
+  font-weight: 560;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.order .line > label {
+  display: block;
+}
+.order input[type="radio"] {
+  appearance: none;
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  border: 1px solid var(--soft);
+  border-radius: 50%;
+  background: var(--field);
+}
+.order input[type="radio"]:checked {
+  border: 0.375rem solid var(--ink);
+}
+.order input[type="radio"]:focus-visible {
+  outline: none;
+}
+.order label:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 0.4rem;
+}
+
+.programs {
+  columns: 2 18rem;
+  column-gap: 2rem;
+}
+.programs legend {
+  column-span: all;
+}
+.programs label {
+  break-inside: avoid;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.85rem;
+  padding: 0.8rem 0;
+  cursor: pointer;
+}
+.programs label > input {
+  margin-top: 0.25rem;
+}
+.programs strong {
+  display: block;
+  font-weight: 560;
+  line-height: 1.35;
+}
+.programs strong + span {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  display: block;
+  margin-top: 0.15rem;
+}
+
+/* The bar is the memory, to scale: the list reads as a chart. */
+.hardware label {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 13rem) minmax(5rem, 1fr) 8.5rem 5.5rem;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+.hardware label:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.hardware label[data-off="true"] {
+  cursor: default;
+  color: var(--soft);
+}
+.hw-name {
+  font-weight: 560;
+}
+.hw-memory {
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  gap: 0.3rem;
+}
+.hw-memory i {
+  display: block;
+  height: 3px;
+  background: currentColor;
+  border-radius: 2px;
+  opacity: 0.45;
+}
+.hardware label:has(:checked) .hw-memory i {
+  opacity: 1;
+}
+.hw-free {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  grid-column: 4;
+}
+.hw-price {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  grid-column: 5;
+}
+@media (hover: hover) {
+  .hardware label:not([data-off="true"]):hover,
+  .programs label:hover {
+    background: var(--bg-2);
+  }
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.chips legend {
+  float: left;
+  width: 100%;
+}
+.chips label {
+  position: relative;
+  cursor: pointer;
+}
+.chips label input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.chips label span {
+  display: block;
+  padding: 0.6rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.chips label:has(:checked) span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+  font-weight: 560;
+}
+.chips label:has(:focus-visible) {
+  border-radius: 999px;
+}
+.tool .order textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--field);
+  color: inherit;
+  padding: 0.75rem 1rem;
+  font: 1rem/1.55 var(--code);
+  font-stretch: 75%;
+  overflow-wrap: anywhere;
+  resize: vertical;
+}
+.order .line .aside {
+  margin-top: 0.5rem;
+}
+.order details .line {
+  margin-top: 1.25rem;
+}
+
+.order-out {
+  position: sticky;
+  top: 1.5rem;
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 1.75rem;
+}
+.order-out .button {
+  width: 100%;
+}
+.order-what {
+  font-weight: 560;
+  line-height: 1.35;
+}
+.order-what span {
+  display: block;
+  font-weight: 400;
+  color: var(--soft);
+}
+.order .says:empty {
+  display: none;
+}
+
+@media (max-width: 62rem) {
+  .order {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .order-out {
+    position: static;
+  }
+}
+@media (max-width: 44rem) {
+  .hardware label {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .hw-memory {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .hw-price {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .hw-free {
+    grid-column: 3;
+    grid-row: 2;
+    text-align: right;
+  }
+}
+.order-out .cost-paid {
+  font-size: clamp(2.75rem, 4.5vw, 3.75rem);
+  line-height: 1;
+}

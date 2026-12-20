@@ -5,6 +5,7 @@ import {
   type ComputeProvider,
   type Instance,
   type LaunchRequest,
+  type Volume,
 } from "./provider.js";
 
 /**
@@ -20,8 +21,14 @@ export interface MockOptions {
 
 export interface MockProvider extends ComputeProvider {
   readonly machines: Map<string, MockMachine>;
+  readonly volumes: Map<string, Volume & { sizeGb: number }>;
   /** Test hooks: make the next calls fail. */
-  failNext: { launch?: ProviderError; get?: ProviderError; terminate?: ProviderError };
+  failNext: {
+    launch?: ProviderError;
+    get?: ProviderError;
+    terminate?: ProviderError;
+    volume?: ProviderError;
+  };
   /** Simulate a crash after the provider created the machine but before Noderune saw the reply. */
   loseNextLaunchReply: boolean;
 }
@@ -36,6 +43,7 @@ export function createMockProvider(opts: MockOptions = {}): MockProvider {
   const bootMs = opts.bootMs ?? 20_000;
   const machines = new Map<string, MockMachine>();
   const byRef = new Map<string, string>();
+  const volumes: MockProvider["volumes"] = new Map();
 
   const refresh = (m: MockMachine) => {
     if (m.state === "pending" && now().getTime() - m.createdAt.getTime() >= bootMs) {
@@ -58,11 +66,13 @@ export function createMockProvider(opts: MockOptions = {}): MockProvider {
     locked: m.locked,
     diskGb: m.diskGb,
     image: m.image,
+    gpuUse: m.gpuUse,
   });
 
   const p: MockProvider = {
     name: "mock",
     machines,
+    volumes,
     failNext: {},
     loseNextLaunchReply: false,
 
@@ -74,6 +84,7 @@ export function createMockProvider(opts: MockOptions = {}): MockProvider {
           memoryGb: 24,
           costPerHourMicro: 100n,
           availability: "high",
+          diskAvailability: "high",
         },
         {
           gpuTypeId: "NVIDIA A100-SXM4-80GB",
@@ -81,6 +92,7 @@ export function createMockProvider(opts: MockOptions = {}): MockProvider {
           memoryGb: 80,
           costPerHourMicro: 800n,
           availability: "low",
+          diskAvailability: "none",
         },
         {
           gpuTypeId: "NVIDIA H100 80GB HBM3",
@@ -88,6 +100,7 @@ export function createMockProvider(opts: MockOptions = {}): MockProvider {
           memoryGb: 80,
           costPerHourMicro: 1_600n,
           availability: "none",
+          diskAvailability: "none",
         },
         {
           gpuTypeId: "cpu:cpu3c:2",
@@ -95,6 +108,7 @@ export function createMockProvider(opts: MockOptions = {}): MockProvider {
           memoryGb: 4,
           costPerHourMicro: 30n,
           availability: "unknown",
+          diskAvailability: "unknown",
         },
         {
           gpuTypeId: "cpu:cpu3c:4",
@@ -102,6 +116,7 @@ export function createMockProvider(opts: MockOptions = {}): MockProvider {
           memoryGb: 8,
           costPerHourMicro: 60n,
           availability: "unknown",
+          diskAvailability: "unknown",
         },
       ];
     },
@@ -124,6 +139,7 @@ export function createMockProvider(opts: MockOptions = {}): MockProvider {
         locked: false,
         diskGb: req.diskGb,
         image: req.image,
+        gpuUse: req.gpuTypeId.startsWith("cpu:") ? null : 50,
         createdAt: now(),
         req,
       });
@@ -166,6 +182,28 @@ export function createMockProvider(opts: MockOptions = {}): MockProvider {
       const m = machines.get(id);
       if (!m || m.state === "terminated") throw new ProviderError("rejected", 404);
       m.req = { ...m.req, stopAt: at };
+    },
+
+    async createVolume(req) {
+      const f = p.failNext.volume;
+      p.failNext.volume = undefined;
+      if (f && f.code !== "timeout") throw f;
+      const id = randomBytes(7).toString("hex");
+      volumes.set(id, { id, clientRef: req.clientRef, sizeGb: req.sizeGb });
+      // A lost reply: the disk exists, the caller does not know.
+      if (f) throw f;
+      return { id };
+    },
+
+    async listVolumes() {
+      return [...volumes.values()].map(({ id, clientRef }) => ({ id, clientRef }));
+    },
+
+    async deleteVolume(id) {
+      const f = p.failNext.volume;
+      p.failNext.volume = undefined;
+      if (f) throw f;
+      volumes.delete(id);
     },
 
     async balanceMicro() {

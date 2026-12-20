@@ -5,7 +5,7 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["**/node_modules", "**/dist", "**/.astro", "contracts"]),
+  globalIgnores(["web/public/machine/*.mjs", "**/node_modules", "**/dist", "**/.astro", "contracts"]),
   js.configs.recommended,
   tseslint.configs.recommended,
   {

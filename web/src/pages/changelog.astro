@@ -21,6 +21,50 @@ interface Version {
 /** Newest first. Only what visitors can use or notice belongs here. */
 const VERSIONS: Version[] = [
   {
+    id: "v0.5",
+    day: "2026-12-21",
+    date: "21 December 2026",
+    about:
+      "More to do with a GPU, an app for all of it, and agents that can rent and pay within your limits.",
+    changes: [
+      {
+        name: "An app",
+        href: "/app",
+        text: "Machines, disks, the agent wallet, keys, checks and your balance on one page, with the same sign-in.",
+      },
+      {
+        name: "GPU programs in your browser",
+        href: "/docs/machines#programs-in-your-browser",
+        text: "Make images, turn speech into text, train a model on your own examples, run a Python script or open a notebook. No SSH key and nothing to install.",
+      },
+      {
+        name: "Disks that stay",
+        href: "/docs/machines#keep-your-files",
+        text: "Keep models and results between rentals. You pay by the day, and the next GPU picks up where the last one stopped.",
+      },
+      {
+        name: "Longer rentals that stop by themselves",
+        href: "/docs/machines#stop-when-the-gpu-does-nothing",
+        text: "Rent for days instead of hours, and let the machine stop when its GPU has nothing to do.",
+      },
+      {
+        name: "Agents can rent a GPU",
+        href: "/docs/gpu-api",
+        text: "Give a key a limit per day and allow it to rent. Claude Code, Codex or your own code can then start a machine, use it and stop it.",
+      },
+      {
+        name: "Agent wallets",
+        href: "/agents",
+        text: "A contract you own and your agent pays from. You set the most per payment and per day, every payment is checked first, and only you can take the money out.",
+      },
+      {
+        name: "A wallet tool for agents",
+        href: "/docs/agent-wallet#let-the-agent-do-it",
+        text: "One file that lets Claude Code, Codex and other agents pay on Robinhood Chain. It runs on any machine with Node, and the key it makes stays there.",
+      },
+    ],
+  },
+  {
     id: "v0.4",
     day: "2026-12-20",
     date: "20 December 2026",

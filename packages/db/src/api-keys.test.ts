@@ -47,7 +47,7 @@ afterEach(() => db.close());
 
 describe("api keys", () => {
   it("finds a key by its hash until it is switched off, and only its owner can do that", async () => {
-    expect(await findApiKey(db, hash(1))).toEqual({ keyId, accountId: alice });
+    expect(await findApiKey(db, hash(1))).toMatchObject({ keyId, accountId: alice, canRent: false });
     expect(await findApiKey(db, hash(2))).toBeNull();
     expect(await revokeApiKey(db, bob, keyId)).toBe(false);
     expect(await listApiKeys(db, bob)).toEqual([]);

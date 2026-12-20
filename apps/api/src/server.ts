@@ -27,6 +27,7 @@ import { STALE_AI_CALL_SECONDS } from "./ai-api-routes.js";
 import { createApp } from "./app.js";
 import { loadComputeConfig } from "@noderune/compute";
 import { loadApiConfig } from "./config.js";
+import { loadGuard } from "./guard.js";
 import { KnownSites } from "./known-sites.js";
 
 const uiMultiplierAbi = parseAbi(["function uiMultiplier() view returns (uint256)"]);
@@ -54,6 +55,12 @@ async function main(): Promise<void> {
   // IP: footprint jobs take at most one every 2 s, leaving the rest for payments.
   const footprintReader = viemLogReader(client, createPacer(2_000));
   log(ai ? "ai.ready" : "ai.disabled", ai ? { provider: ai.label, tier: ai.tier } : {});
+
+  const guard = loadGuard(client);
+  log(
+    guard ? "guard.ready" : "guard.disabled",
+    guard ? { address: guard.address, factory: guard.factory } : {},
+  );
 
   const knownSites = KnownSites.shipped();
   const app = createApp({
@@ -143,6 +150,7 @@ async function main(): Promise<void> {
         client.readContract({ address: contract, abi: symbolAbi, functionName: "symbol" }).catch(() => null),
       delegateAllowlist: config.SECURITY_DELEGATE_ALLOWLIST,
     },
+    ...(guard ? { guard } : {}),
     ...(ai ? { ai } : {}),
     compute: loadComputeConfig(),
     perks: loadPerksConfig(),

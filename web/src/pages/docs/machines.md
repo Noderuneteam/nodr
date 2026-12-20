@@ -17,9 +17,33 @@ description: "From an empty balance to a running job, in six steps."
 1. [Sign in and add funds](/docs/pay).
 2. Make an SSH key if you don’t have one: `ssh-keygen -t ed25519`
 3. Copy the **public** half: `cat ~/.ssh/id_ed25519.pub`
-4. Choose what it should run, a machine and a length: 10 minutes to 2 hours to start with.
+4. Choose what it should run, a machine and a length. The shortest is 10 minutes.
 5. Paste the public key and start. The full price of that length is set aside.
 6. When the status turns to running, copy the SSH command and log in.
+
+For the programs that open in your browser you need no SSH key, so you can skip steps 2 and 3. Everything is also in one place in the [app](/app).
+
+## Programs in your browser
+
+These run on a GPU, and you use them on a page instead of a command line:
+
+| Program                        | What it does                                                                                         | GPU memory |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------- | ---------- |
+| ComfyUI                        | Makes images. The model Z-Image Turbo is already on it                                               | 24 GB      |
+| Speech to text                 | Turns audio or video into text and subtitles, with Whisper large-v3                                  | 16 GB      |
+| Train a model on your examples | Takes questions with the answers you want, and gives you a LoRA for Qwen3 4B                         | 24 GB      |
+| Run a Python script            | Takes a script and its files, shows what it prints and gives you what it wrote. PyTorch is installed | any        |
+| Jupyter                        | Notebooks, with PyTorch and CUDA                                                                     | any        |
+
+Start one and press **Open** once it runs. The page shows how far the installation is. In our tests most were ready within a minute, and ComfyUI in four and a half, because its image model is a 21 GB download. Those minutes count as rented time. If you see an empty page in the first minute, reload it.
+
+**The link is the key.** Whoever has it can use the machine, so don’t share it. It stops working when the rental ends. The page travels over HTTPS and passes through the provider’s servers on the way.
+
+For training, upload a `.jsonl` file with one example per line:
+
+```json
+{ "prompt": "When do you open?", "answer": "Every day from nine, except on Mondays." }
+```
 
 ## Installed for you
 
@@ -67,15 +91,32 @@ You pay for started minutes, from the moment the machine is running until it sto
 
 If you [hold enough $NODR](/docs/token), up to 10% comes off. The discount is fixed when you start the machine.
 
+### Stop when the GPU does nothing
+
+Choose after how long without work a GPU should stop by itself, from 10 minutes. We look at what the GPU does, so a job that only uses the processor counts as no work. Counting starts 20 minutes after the machine does, to leave time for an installation. You can change this or switch it off while the machine runs.
+
+## Keep your files
+
+A kept disk stays when a machine stops. You pay for it by the day, from your balance, and attach it to the next GPU you rent. It costs $0.004 per GB a day, so 50 GB is 20 cents a day, for as long as you keep it.
+
+- Make one in the [app](/app#disks), from 10 to 200 GB, up to two per account.
+- On the machine it is the folder `/workspace`. Only what is in there stays. ComfyUI keeps its models and pictures there, and so do the other programs.
+- It is in one data center, in Romania. GPUs that aren’t there can’t use it, and the list shows which ones are.
+- One machine at a time can use it, and only GPUs.
+- When your balance can’t pay for the next day, the disk stays three more days, counted from the end of a rental that still uses it. Then it is deleted with everything on it. Nobody can bring it back.
+- It isn’t a backup. Keep a copy of what you can’t lose. It isn’t private from the provider either, so no keys and no recovery phrases.
+
 ## Before it ends
 
-**The disk is deleted when the machine stops**, whether you stop it or the time runs out. Push to a repository or copy files home while it is still running. Run this on your own computer, with the port and address from your SSH command:
+**Everything outside a kept disk is deleted when the machine stops**, whether you stop it or the time runs out. Push to a repository or copy files home while it is still running. Run this on your own computer, with the port and address from your SSH command:
 
 ```bash
 scp -P 40022 root@203.0.113.7:/root/results.zip .
 ```
 
-You can extend a running machine if you need longer, up to 24 hours in total. You can have one machine at a time.
+You can extend a running machine if you need longer. The page shows how long is possible. You can have one machine at a time.
+
+A machine can fail before its time is up, like any computer. On a long job, save your progress to a kept disk or somewhere else now and then.
 
 ## What isn’t allowed
 

@@ -7,8 +7,11 @@ import {
   markStopping,
   openComputeJobs,
   replaceOffers,
+  setIdleSince,
   setProviderJobId,
   setProviderStopAt,
+  storedGb,
+  getDisk,
   updateSsh,
   type ComputeJob,
   type ComputeStopReason,
@@ -23,6 +26,8 @@ import {
   OFFERS,
   pricePerHourMicro,
   ProviderError,
+  seatCharge,
+  storageReserveMicro,
   type ComputeConfig,
   type ComputeProvider,
   type Instance,
@@ -35,6 +40,8 @@ export const PROVIDER_STOP_SLACK_MS = COMPUTE_SLACK_SECONDS * 1000;
 export const MAX_LAUNCH_ATTEMPTS = 3;
 /** How long a failing terminate is retried before the rental is closed anyway. */
 export const TERMINATE_GRACE_MS = 5 * 60_000;
+/** A GPU at or below this does nothing. Drivers and desktops can show a percent or two. */
+export const IDLE_GPU_PERCENT = 2;
 
 export interface ComputeWorkerDeps {
   db: Db;
@@ -47,9 +54,15 @@ export interface ComputeWorkerDeps {
   log?: (event: string, data?: Record<string, unknown>) => void;
 }
 
-/** Worst-case provider spend of one rental: full length plus the boot allowance. */
-const worstCost = (j: ComputeJob) =>
-  ceilDiv(j.costPerHourMicro * BigInt(j.maxSeconds * 1000 + PROVIDER_STOP_SLACK_MS), 3_600_000n);
+/**
+ * The most one rental can still cost us: its length plus the boot allowance, less the time it already ran.
+ * That part is gone from the provider balance, and counting it twice would turn renters away near the end of a week.
+ */
+function worstCost(j: ComputeJob, now: Date): bigint {
+  const whole = j.maxSeconds * 1000 + PROVIDER_STOP_SLACK_MS;
+  const ran = j.startedAt ? Math.max(0, now.getTime() - j.startedAt.getTime()) : 0;
+  return ceilDiv(j.costPerHourMicro * BigInt(Math.max(0, whole - ran)), 3_600_000n);
+}
 
 /** Refresh the offer list from the provider catalog. Only listed machine types are sold. */
 export async function refreshOffers(deps: ComputeWorkerDeps): Promise<number> {
@@ -69,6 +82,7 @@ export async function refreshOffers(deps: ComputeWorkerDeps): Promise<number> {
       costPerHourMicro: cost,
       pricePerHourMicro: pricePerHourMicro(cost, deps.config.COMPUTE_MARKUP_BPS),
       availability: gpu.availability,
+      diskAvailability: gpu.diskAvailability,
     });
   }
   await replaceOffers(deps.db, deps.provider.name as "mock" | "runpod", offers);
@@ -78,12 +92,13 @@ export async function refreshOffers(deps: ComputeWorkerDeps): Promise<number> {
 /** One pass over every open rental. Each job is handled on its own: one failure never blocks the rest. */
 export async function tickCompute(deps: ComputeWorkerDeps): Promise<void> {
   const log = deps.log ?? (() => {});
+  const now = deps.now?.() ?? new Date();
   const jobs = await openComputeJobs(deps.db);
   // What the machines already ordered may still cost us. Each launch in this pass adds to it.
   const spend = {
     committed: jobs
       .filter((j) => j.status !== "queued" && j.provider === deps.provider.name)
-      .reduce((sum, j) => sum + worstCost(j), 0n),
+      .reduce((sum, j) => sum + worstCost(j, now), 0n),
   };
   for (const job of jobs) {
     try {
@@ -116,10 +131,12 @@ async function step(deps: ComputeWorkerDeps, job: ComputeJob, spend: { committed
     if (job.stopRequestedAt) return void (await fail("user"));
     if (!enabled) return void (await fail("disabled"));
     const image = imageById(job.imageId);
-    if (!image || !job.sshPublicKey) return void (await fail("launch_failed"));
+    if (!image || (!job.sshPublicKey && !job.webToken)) return void (await fail("launch_failed"));
     // Spend already committed on the provider account, plus this rental, must fit in its balance.
     const balance = await deps.provider.balanceMicro();
-    if (balance - deps.config.balanceBufferMicro < spend.committed + worstCost(job)) {
+    const keptBack =
+      deps.config.balanceBufferMicro + storageReserveMicro(await storedGb(deps.db, deps.provider.name));
+    if (balance - keptBack < spend.committed + worstCost(job, now)) {
       log("compute.capital_refused", { job: job.id });
       return void (await fail("capital"));
     }
@@ -133,7 +150,7 @@ async function step(deps: ComputeWorkerDeps, job: ComputeJob, spend: { committed
       now,
     );
     if (!launching) return;
-    spend.committed += worstCost(job);
+    spend.committed += worstCost(job, now);
     await launch(deps, launching);
     return;
   }
@@ -231,6 +248,7 @@ async function step(deps: ComputeWorkerDeps, job: ComputeJob, spend: { committed
         log("compute.tampered", { job: job.id, locked: inst.locked });
       } else if (inst && inst.ssh && JSON.stringify(inst.ssh) !== JSON.stringify(job.ssh))
         await updateSsh(deps.db, job.id, inst.ssh);
+      if (!reason && inst && (await idleTooLong(deps, job, inst, now))) reason = "idle";
     }
     if (!reason) {
       // An extended rental moves the provider-side backstop along with the deadline.
@@ -244,12 +262,14 @@ async function step(deps: ComputeWorkerDeps, job: ComputeJob, spend: { committed
     }
     const billingEnd = end > deadline ? deadline : end;
     // A deadline stop applies only to the length this pass read: an extension may have landed since.
+    // The same for an automatic stop that the renter changed a moment ago.
     const stopped = await markStopping(
       deps.db,
       job.id,
       reason,
       billingEnd,
       reason === "deadline" ? job.maxSeconds : undefined,
+      reason === "idle" ? job.idleStopMinutes : null,
     );
     if (!stopped) return;
     log("compute.stopping", { job: job.id, reason });
@@ -266,7 +286,10 @@ async function step(deps: ComputeWorkerDeps, job: ComputeJob, spend: { committed
     const billed = job.startedAt
       ? billableSeconds(job.startedAt, job.billingEndAt ?? now, job.maxSeconds)
       : 0;
-    const charge = chargeFor(billed, job.pricePerHourMicro);
+    const charge =
+      job.seatPriceMicro === null
+        ? chargeFor(billed, job.pricePerHourMicro)
+        : seatCharge(job.stopReason ?? "user", billed, job.maxSeconds, job.seatPriceMicro);
     const done = await finishComputeJob(deps.db, job.id, {
       status: job.startedAt ? "stopped" : "failed",
       reason: job.stopReason ?? "user",
@@ -280,6 +303,35 @@ async function step(deps: ComputeWorkerDeps, job: ComputeJob, spend: { committed
       chargedMicro: String(done.chargedMicro),
     });
   }
+}
+
+/** While a program is being installed the GPU has nothing to do yet. */
+export const IDLE_GRACE_MS = 20 * 60_000;
+/** Longer than this without a look at the machine, and nobody knows what it did: counting starts over. */
+const UNWATCHED_MS = 2 * 60_000;
+/** When each machine was last looked at. Gone after a restart, which is a gap like any other. */
+const lastLook = new Map<string, number>();
+
+/** Has the GPU done nothing for as long as the renter allows? A reading that is missing counts as work. */
+async function idleTooLong(
+  deps: ComputeWorkerDeps,
+  job: ComputeJob,
+  inst: Instance,
+  now: Date,
+): Promise<boolean> {
+  if (job.idleStopMinutes === null) return false;
+  const before = lastLook.get(job.id) ?? 0;
+  lastLook.set(job.id, now.getTime());
+  if (now.getTime() - job.startedAt!.getTime() < IDLE_GRACE_MS) return false;
+  if (inst.gpuUse === null || inst.gpuUse > IDLE_GPU_PERCENT) {
+    if (job.idleSince) await setIdleSince(deps.db, job.id, null);
+    return false;
+  }
+  if (!job.idleSince || now.getTime() - before > UNWATCHED_MS) {
+    await setIdleSince(deps.db, job.id, now);
+    return false;
+  }
+  return now.getTime() - job.idleSince.getTime() >= job.idleStopMinutes * 60_000;
 }
 
 function tampered(job: ComputeJob, inst: Instance): boolean {
@@ -310,6 +362,7 @@ async function terminateOrGiveUp(
 async function launch(deps: ComputeWorkerDeps, job: ComputeJob): Promise<void> {
   const log = deps.log ?? (() => {});
   const image = imageById(job.imageId)!;
+  const disk = job.diskId ? await getDisk(deps.db, job.diskId) : null;
   try {
     const { id } = await deps.provider.launch({
       clientRef: job.id,
@@ -318,8 +371,10 @@ async function launch(deps: ComputeWorkerDeps, job: ComputeJob): Promise<void> {
       setup: image.setup,
       minCudaVersion: image.minCudaVersion,
       diskGb: job.diskGb,
-      sshPublicKey: job.sshPublicKey!,
+      sshPublicKey: job.sshPublicKey,
+      ...(job.webToken ? { webToken: job.webToken } : {}),
       stopAt: job.providerStopAt!,
+      ...(disk?.volumeId ? { volume: { id: disk.volumeId, dataCenter: disk.dataCenter } } : {}),
     });
     await setProviderJobId(deps.db, job.id, id);
     log("compute.launched", { job: job.id, attempt: job.launchAttempts });

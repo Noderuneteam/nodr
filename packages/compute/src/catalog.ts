@@ -3,7 +3,8 @@
  * can never start an arbitrary (or arbitrarily expensive) machine on Noderune's account.
  */
 
-import { CODING_AGENTS, LOCAL_MODEL, OPENCLAW, TASK_BOARD } from "./setups.js";
+import { COMFYUI, FINE_TUNE, JUPYTER, RUN_SCRIPT, TRANSCRIBE } from "./gpu-apps.js";
+import { AGENT_WALLET, CODING_AGENTS, LOCAL_MODEL, OPENCLAW, TASK_BOARD } from "./setups.js";
 
 export type MachineKind = "gpu" | "cpu";
 
@@ -52,6 +53,10 @@ export interface ImageDef {
   setup?: string;
   /** Port of a page or API that listens inside the machine only. Renters reach it through SSH. */
   innerPort?: number;
+  /** It opens in the browser through the rental's secret link. An SSH key is then optional. */
+  web?: boolean;
+  /** Smallest GPU memory it was tried with, in GB. */
+  minMemoryGb?: number;
 }
 
 const UBUNTU = "runpod/base:3.1.0-ubuntu2404";
@@ -67,6 +72,15 @@ export const IMAGES: readonly ImageDef[] = [
     image: UBUNTU,
     minCudaVersion: null,
     setup: CODING_AGENTS,
+  },
+  {
+    id: "agent-wallet",
+    kind: "cpu",
+    label: "Coding agent with its own wallet",
+    about: "Claude Code and Codex that can pay from a wallet you own, inside limits you set.",
+    image: UBUNTU,
+    minCudaVersion: null,
+    setup: AGENT_WALLET,
   },
   {
     id: "task-board",
@@ -88,6 +102,59 @@ export const IMAGES: readonly ImageDef[] = [
     minCudaVersion: null,
     setup: OPENCLAW,
     innerPort: 18789,
+  },
+  {
+    id: "comfyui",
+    kind: "gpu",
+    label: "ComfyUI",
+    about: "Make images in the browser. Z-Image Turbo is already on it.",
+    image: PYTORCH,
+    minCudaVersion: "12.8",
+    setup: COMFYUI,
+    web: true,
+    minMemoryGb: 24,
+  },
+  {
+    id: "transcribe",
+    kind: "gpu",
+    label: "Speech to text",
+    about: "Upload audio or video, get the text and subtitles.",
+    image: PYTORCH,
+    minCudaVersion: "12.8",
+    setup: TRANSCRIBE,
+    web: true,
+    minMemoryGb: 16,
+  },
+  {
+    id: "fine-tune",
+    kind: "gpu",
+    label: "Train a model on your examples",
+    about: "Upload questions with the answers you want. You get a LoRA for Qwen3 4B.",
+    image: PYTORCH,
+    minCudaVersion: "12.8",
+    setup: FINE_TUNE,
+    web: true,
+    minMemoryGb: 24,
+  },
+  {
+    id: "run-script",
+    kind: "gpu",
+    label: "Run a Python script",
+    about: "Upload a script and its files, take the results. PyTorch is installed.",
+    image: PYTORCH,
+    minCudaVersion: "12.8",
+    setup: RUN_SCRIPT,
+    web: true,
+  },
+  {
+    id: "jupyter",
+    kind: "gpu",
+    label: "Jupyter",
+    about: "Notebooks in the browser, with PyTorch and CUDA.",
+    image: PYTORCH,
+    minCudaVersion: "12.8",
+    setup: JUPYTER,
+    web: true,
   },
   {
     id: "local-model",

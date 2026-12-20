@@ -13,7 +13,9 @@ import { registerAdminRoutes, type OwnWallets } from "./admin-routes.js";
 import { AI_API_PATH, registerAiApiRoutes } from "./ai-api-routes.js";
 import { registerAiRoutes } from "./ai-routes.js";
 import { registerAuthRoutes } from "./auth-routes.js";
+import { AGENT_PAYMENT_PATH, registerAgentWalletRoutes, type GuardDeps } from "./agent-wallet-routes.js";
 import { registerComputeRoutes } from "./compute-routes.js";
+import { registerGpuApiRoutes } from "./gpu-api-routes.js";
 import type { ApiConfig } from "./config.js";
 import { BadJsonError, createRouteKit, type App, type AppEnv, type RouteKit } from "./http.js";
 import { registerImmunityRoutes } from "./immunity-routes.js";
@@ -44,6 +46,8 @@ export interface ApiDeps {
   peerAddress?(c: Context): string | undefined;
   /** "Check before you sign" engine. Without it the check routes answer 503. */
   security?: SecurityDeps;
+  /** Signs the payments of agent wallets. Without it those requests answer 503. */
+  guard?: GuardDeps;
   /** Security AI model. Without it AI routes return the rule-engine result with `ai: null`. */
   ai?: ChatProvider;
   /** Stealth lookups and footprint reads. Without it those routes answer 503 (the announcement feed still works). */
@@ -86,9 +90,11 @@ function guardAll(app: App, { config, log }: ApiDeps): void {
   });
 
   // Cookie sign-in needs CSRF protection: requests that change something must come from our own pages.
-  // The AI API is for programs: it takes a key, never the cookie, so there is nothing to protect there.
+  // The AI and GPU APIs are for programs: they take a key, never the cookie, so there is nothing to protect.
   app.use("/api/*", async (c, next) => {
-    if (c.req.path.startsWith(`${AI_API_PATH}/`)) return next();
+    if (c.req.path.startsWith(`${AI_API_PATH}/`) || c.req.path.startsWith("/api/gpu/")) return next();
+    // Also for programs. It reads no cookie, and its answer is of use to one agent only.
+    if (c.req.path === AGENT_PAYMENT_PATH) return next();
     const from = c.req.header("origin") ?? "";
     // A check reads no cookie and changes nothing, so the browser extension may ask for one too.
     if (c.req.path.startsWith("/api/v1/check/") && EXTENSION_ORIGIN.test(from)) return next();
@@ -161,6 +167,7 @@ export function createApp(deps: ApiDeps): App {
     autoMicro: config.withdrawAutoMicro,
   });
   registerSecurityRoutes(app, kit, db, deps.security);
+  registerAgentWalletRoutes(app, kit, deps.security, deps.guard, { chainId, now });
   registerAiRoutes(app, kit, deps.security, deps.ai, async (accountId) =>
     takeDaily(db, accountId, "ai", (await perksFor(db, perks, accountId)).aiPerDay),
   );
@@ -176,7 +183,7 @@ export function createApp(deps: ApiDeps): App {
     chainId,
     tokens: [config.USDG_ADDRESS, config.WETH_ADDRESS],
   });
-  registerComputeRoutes(
+  const desk = registerComputeRoutes(
     app,
     kit,
     db,
@@ -186,6 +193,7 @@ export function createApp(deps: ApiDeps): App {
     },
     now,
   );
+  registerGpuApiRoutes(app, kit, db, desk);
   registerAdminRoutes(app, db, {
     chainId,
     ...(deps.ownWallets ? { ownWallets: deps.ownWallets } : {}),

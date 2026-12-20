@@ -6,3 +6,4 @@ export * from "./price.js";
 export * from "./authorization.js";
 export * from "./tickmath.js";
 export * from "./recent-payments.js";
+export * from "./agent-wallet.js";

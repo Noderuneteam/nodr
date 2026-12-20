@@ -1,11 +1,16 @@
+import { WEB_PORT } from "./gate.js";
 import { CPU_MACHINE_RE, cpuMachineId } from "./catalog.js";
 import {
+  DISK_PATH,
   ProviderError,
+  STORAGE_DATA_CENTER,
+  type Availability,
   type CatalogGpu,
   type ComputeProvider,
   type Instance,
   type InstanceState,
   type LaunchRequest,
+  type Volume,
 } from "./provider.js";
 
 /**
@@ -39,6 +44,7 @@ interface RunpodPod {
   locked?: unknown;
   disk?: unknown;
   image?: unknown;
+  runtime?: { gpus?: unknown } | null;
   ssh?: { direct?: { host?: unknown; port?: unknown; username?: unknown } | null } | null;
 }
 
@@ -69,6 +75,19 @@ interface ProviderCpu {
   ramGbPerVcpu?: unknown;
   price?: { securePerVcpu?: unknown };
   vcpu?: { min?: unknown; max?: unknown };
+}
+
+const LEVELS: readonly string[] = ["high", "medium", "low", "none"];
+const levelOf = (v: unknown): Availability => {
+  const level = String(v ?? "").toLowerCase();
+  return LEVELS.includes(level) ? (level as Availability) : "unknown";
+};
+
+/** The busiest GPU, in percent. */
+function gpuUseOf(gpus: unknown): number | null {
+  if (!Array.isArray(gpus) || gpus.length === 0) return null;
+  const use = (gpus as ({ util?: unknown } | null)[]).map((g) => numberOf(g?.util));
+  return use.every((u) => u >= 0 && u <= 100) ? Math.max(...use) : null;
 }
 
 function parseJson(text: string): unknown {
@@ -149,6 +168,46 @@ export function createRunpodProvider(opts: RunpodOptions): ComputeProvider {
     `^${opts.prefix}([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$`,
   );
 
+  /** Every page of a list. A partial list must never drive adoption or a sweep, so that is an error. */
+  async function pages<T>(path: string, key: string): Promise<T[]> {
+    const out: T[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 20; page++) {
+      const r = await call(
+        "GET",
+        `${path}?limit=1000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+      );
+      if (r.status !== 200) fail(r.status, r.json);
+      const j = r.json as {
+        [k: string]: unknown;
+        pagination?: { hasNextPage?: unknown; nextCursor?: unknown };
+      } | null;
+      const items = j?.[key];
+      if (!Array.isArray(items)) throw new ProviderError("bad_response");
+      out.push(...(items as T[]));
+      if (j?.pagination?.hasNextPage !== true || typeof j.pagination.nextCursor !== "string") return out;
+      cursor = j.pagination.nextCursor;
+    }
+    throw new ProviderError("bad_response");
+  }
+
+  /** Free machines where kept disks are. If that cannot be read, a launch finds out. */
+  async function storageStock(): Promise<(id: string) => Availability> {
+    const r = await call(
+      "GET",
+      `/catalog/datacenters/${STORAGE_DATA_CENTER}?include=GPU_AVAILABILITY,CPU_AVAILABILITY`,
+    ).catch(() => null);
+    const j = r?.status === 200 ? (r.json as { gpuAvailability?: unknown; cpuAvailability?: unknown }) : null;
+    if (!j) return () => "unknown";
+    const levels = new Map<unknown, Availability>();
+    for (const list of [j.gpuAvailability, j.cpuAvailability])
+      for (const x of Array.isArray(list)
+        ? (list as ({ id?: unknown; availability?: unknown } | null)[])
+        : [])
+        levels.set(x?.id, levelOf(x?.availability));
+    return (id) => levels.get(id) ?? "none";
+  }
+
   function toInstance(p: RunpodPod): Instance {
     if (typeof p.id !== "string" || !ID_RE.test(p.id)) throw new ProviderError("bad_response");
     const name = typeof p.name === "string" ? p.name : "";
@@ -172,6 +231,7 @@ export function createRunpodProvider(opts: RunpodOptions): ComputeProvider {
       locked: p.locked === true,
       diskGb: Number.isInteger(p.disk) ? (p.disk as number) : null,
       image: typeof p.image === "string" ? p.image : null,
+      gpuUse: gpuUseOf(p.runtime?.gpus),
     };
   }
 
@@ -179,9 +239,10 @@ export function createRunpodProvider(opts: RunpodOptions): ComputeProvider {
     name: "runpod",
 
     async catalog(): Promise<CatalogGpu[]> {
-      const [r, c] = await Promise.all([
+      const [r, c, nearDisks] = await Promise.all([
         call("GET", "/catalog/gpus?product=POD&include=AVAILABILITY&cloud=SECURE"),
         call("GET", "/catalog/cpus"),
+        storageStock(),
       ]);
       if (r.status !== 200) fail(r.status, r.json);
       if (c.status !== 200) fail(c.status, c.json);
@@ -191,15 +252,13 @@ export function createRunpodProvider(opts: RunpodOptions): ComputeProvider {
       for (const g of gpus as (ProviderGpu | null)[]) {
         const price = numberOf(g?.price?.secure);
         if (typeof g?.id !== "string" || g.secure !== true || !Number.isFinite(price) || price <= 0) continue;
-        const level = String(g.availability ?? "").toLowerCase();
         out.push({
           gpuTypeId: g.id,
           name: typeof g.name === "string" ? g.name.slice(0, 80) : g.id,
           memoryGb: Number.isInteger(g.memory) ? Number(g.memory) : 0,
           costPerHourMicro: BigInt(Math.round(price * MICRO)),
-          availability: (["high", "medium", "low", "none"].includes(level)
-            ? level
-            : "unknown") as CatalogGpu["availability"],
+          availability: levelOf(g.availability),
+          diskAvailability: nearDisks(g.id),
         });
       }
       // CPU machines (Agent Box): priced per vCPU; offered in the sizes Noderune lists.
@@ -225,6 +284,7 @@ export function createRunpodProvider(opts: RunpodOptions): ComputeProvider {
             memoryGb: n * ramPerVcpu,
             costPerHourMicro: BigInt(Math.round(perVcpu * n * MICRO)),
             availability: "unknown",
+            diskAvailability: nearDisks(f.id),
           });
         }
       }
@@ -240,10 +300,20 @@ export function createRunpodProvider(opts: RunpodOptions): ComputeProvider {
         ...machine(req),
         cloud: "SECURE",
         disk: req.diskGb,
-        ports: ["22/tcp"],
+        ...(req.volume
+          ? {
+              mounts: { network: [{ volumeId: req.volume.id, path: DISK_PATH }] },
+              dataCenterIds: [req.volume.dataCenter],
+            }
+          : {}),
+        ports: ["22/tcp", ...(req.webToken ? [`${WEB_PORT}/http`] : [])],
         // Runpod puts a key in every pod that may PATCH and stop that pod. Overriding it leaves the
         // renter (root inside the pod) with no provider key at all (checked live, 2026-12-18).
-        env: { PUBLIC_KEY: req.sshPublicKey, RUNPOD_API_KEY: "disabled" },
+        env: {
+          ...(req.sshPublicKey ? { PUBLIC_KEY: req.sshPublicKey } : {}),
+          ...(req.webToken ? { NODERUNE_TOKEN: req.webToken } : {}),
+          RUNPOD_API_KEY: "disabled",
+        },
         stopAt: req.stopAt.toISOString(),
       };
       // Same key + same body after a lost response returns the pod created the first time.
@@ -281,24 +351,8 @@ export function createRunpodProvider(opts: RunpodOptions): ComputeProvider {
     },
 
     async list() {
-      const out: Instance[] = [];
-      let cursor: string | null = null;
-      for (let page = 0; page < 20; page++) {
-        const r = await call(
-          "GET",
-          `/pods?limit=1000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
-        );
-        if (r.status !== 200) fail(r.status, r.json);
-        const j = r.json as { pods?: unknown; pagination?: { hasNextPage?: unknown; nextCursor?: unknown } };
-        if (!Array.isArray(j?.pods)) throw new ProviderError("bad_response");
-        for (const p of j.pods as RunpodPod[]) {
-          if (typeof p?.name === "string" && ownName.test(p.name)) out.push(toInstance(p));
-        }
-        if (j.pagination?.hasNextPage !== true || typeof j.pagination.nextCursor !== "string") return out;
-        cursor = j.pagination.nextCursor;
-      }
-      // A partial list must never drive adoption or the orphan sweep.
-      throw new ProviderError("bad_response");
+      const pods = await pages<RunpodPod>("/pods", "pods");
+      return pods.filter((p) => typeof p?.name === "string" && ownName.test(p.name)).map(toInstance);
     },
 
     async terminate(id: string) {
@@ -320,6 +374,37 @@ export function createRunpodProvider(opts: RunpodOptions): ComputeProvider {
       if (!ID_RE.test(id)) throw new ProviderError("rejected");
       const r = await call("PATCH", `/pods/${id}`, { stopAt: at.toISOString() });
       if (r.status !== 200) fail(r.status, r.json);
+    },
+
+    async createVolume(req) {
+      const r = await call("POST", "/network-volumes", {
+        name: `${opts.prefix}${req.clientRef}`,
+        size: req.sizeGb,
+        dataCenter: req.dataCenter,
+        type: "STANDARD",
+      });
+      if (r.status !== 201 && r.status !== 200) fail(r.status, r.json);
+      const id = (r.json as { id?: unknown })?.id;
+      if (typeof id !== "string" || !ID_RE.test(id)) throw new ProviderError("bad_response");
+      return { id };
+    },
+
+    async listVolumes() {
+      const out: Volume[] = [];
+      for (const v of await pages<{ id?: unknown; name?: unknown }>("/network-volumes", "networkVolumes")) {
+        const ref = typeof v?.name === "string" ? ownName.exec(v.name)?.[1] : undefined;
+        if (!ref) continue;
+        if (typeof v.id !== "string" || !ID_RE.test(v.id)) throw new ProviderError("bad_response");
+        out.push({ id: v.id, clientRef: ref });
+      }
+      return out;
+    },
+
+    async deleteVolume(id: string) {
+      if (!ID_RE.test(id)) return;
+      const r = await call("DELETE", `/network-volumes/${id}`);
+      if (r.status === 204 || r.status === 200 || r.status === 404) return;
+      fail(r.status, r.json);
     },
 
     async balanceMicro() {

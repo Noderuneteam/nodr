@@ -14,9 +14,13 @@ const schema = z.object({
   COMPUTE_BALANCE_BUFFER_USD: money.default("5"),
   /** Renter price = provider cost x markup, in basis points (13000 = x1.3). */
   COMPUTE_MARKUP_BPS: z.coerce.number().int().min(10_000).max(30_000).default(13_000),
-  COMPUTE_MAX_MINUTES: z.coerce.number().int().min(10).max(1440).default(720),
+  COMPUTE_MAX_MINUTES: z.coerce.number().int().min(10).max(10_080).default(720),
   /** Longest a rental may run in total, extensions included. */
-  COMPUTE_MAX_TOTAL_MINUTES: z.coerce.number().int().min(10).max(1440).default(1440),
+  COMPUTE_MAX_TOTAL_MINUTES: z.coerce.number().int().min(10).max(10_080).default(1440),
+  /** Agent seats sold in total: a week each at a fixed price below cost. 0 closes them. */
+  COMPUTE_SEATS: z.coerce.number().int().min(0).max(50).default(0),
+  /** Space sold as kept disks in total, in GB. 0 sells none. Disks that exist are kept. */
+  COMPUTE_STORAGE_GB: z.coerce.number().int().min(0).max(5000).default(0),
   COMPUTE_DISK_GB: z.coerce.number().int().min(20).max(200).default(50),
   /**
    * Machine name prefix. The orphan sweep terminates every machine with this prefix that has

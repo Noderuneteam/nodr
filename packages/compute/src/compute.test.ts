@@ -164,6 +164,52 @@ describe("Runpod adapter", () => {
     });
   });
 
+  it("makes, lists, attaches and removes kept disks", async () => {
+    const ref = "11111111-2222-4333-8444-555555555555";
+    const { calls, provider } = fake((method, url) => {
+      if (method === "DELETE") return [url.endsWith("gone123") ? 404 : 204, undefined];
+      if (method === "GET")
+        return [
+          200,
+          {
+            networkVolumes: [
+              { id: "vol1234567", name: `noderune-stg-${ref}` },
+              { id: "other12345", name: "someone-elses" },
+              { id: "prod123456", name: `noderune-prd-${ref}` },
+            ],
+            pagination: { hasNextPage: false },
+          },
+        ];
+      return [201, { id: "vol1234567" }];
+    });
+    const made = await provider.createVolume({ clientRef: ref, sizeGb: 50, dataCenter: "EU-RO-1" });
+    expect(made).toEqual({ id: "vol1234567" });
+    expect(calls[0]!.body).toEqual({
+      name: `noderune-stg-${ref}`,
+      size: 50,
+      dataCenter: "EU-RO-1",
+      type: "STANDARD",
+    });
+    expect(await provider.listVolumes()).toEqual([{ id: "vol1234567", clientRef: ref }]);
+    await provider.deleteVolume("vol1234567");
+    await provider.deleteVolume("gone123");
+    await provider.launch({
+      clientRef: ref,
+      gpuTypeId: "NVIDIA RTX A5000",
+      image: "i",
+      minCudaVersion: null,
+      diskGb: 50,
+      sshPublicKey: "k",
+      volume: { id: "vol1234567", dataCenter: "EU-RO-1" },
+      stopAt: new Date(),
+    });
+    expect(calls.at(-1)!.body).toMatchObject({
+      disk: 50,
+      mounts: { network: [{ volumeId: "vol1234567", path: "/workspace" }] },
+      dataCenterIds: ["EU-RO-1"],
+    });
+  });
+
   it("starts a ready-made setup through the image's own start script", async () => {
     const { calls, provider } = fake(() => [201, { id: "abc123def456" }]);
     const setups = IMAGES.filter((i) => i.setup);
@@ -324,6 +370,7 @@ describe("Runpod adapter", () => {
       status,
       startedAt: "2027-01-01T00:01:00Z",
       ssh: { direct: { host: "1.2.3.4", port: 40022, username: "root", command: "ssh" }, proxy: null },
+      runtime: { gpus: [{ util: 12 }, { util: 94 }] },
     });
     const { calls, provider } = fake((method, url) => {
       if (method === "GET" && url.endsWith("/pods/abcdef1"))
@@ -365,6 +412,7 @@ describe("Runpod adapter", () => {
       locked: false,
       diskGb: null,
       image: null,
+      gpuUse: 94,
     });
     expect(await provider.get("missing1")).toBeNull();
     expect(await provider.get("../x")).toBeNull();
@@ -437,6 +485,7 @@ describe("Runpod adapter", () => {
         memoryGb: 24,
         costPerHourMicro: 270_000n,
         availability: "low",
+        diskAvailability: "none",
       },
       {
         gpuTypeId: "cpu:cpu3c:2",
@@ -444,6 +493,7 @@ describe("Runpod adapter", () => {
         memoryGb: 4,
         costPerHourMicro: 60_000n,
         availability: "unknown",
+        diskAvailability: "none",
       },
       {
         gpuTypeId: "cpu:cpu3c:4",
@@ -451,6 +501,7 @@ describe("Runpod adapter", () => {
         memoryGb: 8,
         costPerHourMicro: 120_000n,
         availability: "unknown",
+        diskAvailability: "none",
       },
     ]);
   });

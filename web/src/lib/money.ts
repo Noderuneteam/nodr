@@ -33,9 +33,13 @@ export function cents(micros: bigint, down = false): string {
   return `${c / 100n}.${(c % 100n).toString().padStart(2, "0")}`;
 }
 
-/** "45 minutes", "4 h", "1 h 30 min". */
+/** "45 minutes", "4 h", "1 h 30 min", "3 days". */
 export const span = (min: number) =>
-  min < 60 ? `${min} minutes` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
+  min >= 1440 && min % 1440 === 0
+    ? `${min / 1440} ${min === 1440 ? "day" : "days"}`
+    : min < 60
+      ? `${min} minutes`
+      : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ""}`;
 
 export const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", {

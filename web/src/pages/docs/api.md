@@ -17,6 +17,7 @@ These answer plain `GET` requests with JSON. Limits are per network address.
 | `/api/v1/threats/reports`                      | Reports that led to an entry, with the fingerprint that sealed them. Never who reported        | 120        |
 | `/api/v1/ai/attestation`                       | The papers of the AI’s machine                                                                 | 30         |
 | `/api/v1/compute/offers`                       | Machines, system images and live rates                                                         | 60         |
+| `/api/gpu/v1/machines`                         | The same list for programs. [Renting with a key](/docs/gpu-api)                                | 300        |
 
 ## Checks
 

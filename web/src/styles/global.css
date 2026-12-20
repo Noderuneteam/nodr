@@ -792,7 +792,8 @@ mark {
 }
 
 /* One request, read line by line */
-.rest > section {
+.rest > section,
+.rest > astro-island > section {
   padding: clamp(6rem, 12vw, 11rem) var(--gutter) 0;
   scroll-margin-top: -3rem;
 }
@@ -1540,7 +1541,7 @@ mark {
   }
 }
 /* With the link to the account page the menu needs more room than a tablet has. */
-@media (max-width: 62rem) {
+@media (max-width: 70rem) {
   .top > nav {
     display: none;
   }
@@ -1879,7 +1880,7 @@ mark {
   font-size: 0.9375em;
   overflow-wrap: anywhere;
 }
-.tool input:not([type="range"], [type="checkbox"]),
+.tool input:not([type="range"], [type="checkbox"], [type="radio"]),
 .tool .redact textarea,
 .tool select {
   width: 100%;
@@ -2932,6 +2933,26 @@ mark {
   letter-spacing: -0.02em;
   padding: 0.6rem 1rem;
 }
+/* The limits of an agent wallet: per payment beside per day, one row for each currency */
+.limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  width: 100%;
+}
+.limits > div {
+  display: grid;
+  gap: 0.5rem;
+  align-content: start;
+}
+.tool .limits .amount input {
+  font-size: 1.25rem;
+  padding: 0.6rem 0.75rem;
+}
+.tool input.is-code {
+  font-family: var(--code);
+  font-stretch: 75%;
+}
 .amount input::placeholder {
   color: var(--soft);
   opacity: 0.55;
@@ -3740,4 +3761,7 @@ mark {
 }
 .prose .rules td code {
   overflow-wrap: normal;
+}
+.top[data-bare="true"] > nav {
+  display: none;
 }

@@ -1,0 +1,16 @@
+{
+  "name": "@noderune/agent-wallet",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/wallet.ts"
+  },
+  "scripts": {
+    "build": "esbuild src/cli.ts --bundle --platform=node --target=node22 --format=esm --charset=utf8 --banner:js=\"// The Noderune agent wallet tool. Source: packages/agent-wallet in github.com/Noderuneteam/nodr. Includes viem (MIT).\" --outfile=../../web/public/machine/wallet-1.mjs"
+  },
+  "dependencies": {
+    "@noderune/chain": "*",
+    "viem": "*"
+  }
+}

@@ -18,6 +18,12 @@ export interface ComputeProvider {
   terminate(id: string): Promise<void>;
   /** Move the provider-side automatic stop of a running machine (rental extended). */
   setStopAt(id: string, at: Date): Promise<void>;
+  /** Make a disk that outlives machines. Not safe to repeat blindly: look in listVolumes() first. */
+  createVolume(req: VolumeRequest): Promise<{ id: string }>;
+  /** Every disk this deployment made. */
+  listVolumes(): Promise<Volume[]>;
+  /** Remove a disk and everything on it. One that is already gone succeeds. */
+  deleteVolume(id: string): Promise<void>;
   /** Prepaid balance left on Noderune's provider account, in micro-USD. */
   balanceMicro(): Promise<bigint>;
 }
@@ -34,7 +40,28 @@ export interface CatalogGpu {
   /** Provider list price for the whole machine, micro-USD per hour. */
   costPerHourMicro: bigint;
   /** "none" means the provider has no free machine of this type right now. */
-  availability: "high" | "medium" | "low" | "none" | "unknown";
+  availability: Availability;
+  /** Free machines of this type in STORAGE_DATA_CENTER, the only place where kept disks can be used. */
+  diskAvailability: Availability;
+}
+
+export type Availability = "high" | "medium" | "low" | "none" | "unknown";
+
+/** Where kept disks are. It has the widest choice of GPUs and CPU machines together with network storage. */
+export const STORAGE_DATA_CENTER = "EU-RO-1";
+/** Folder of a kept disk on the machine. */
+export const DISK_PATH = "/workspace";
+
+export interface VolumeRequest {
+  /** Noderune's disk id. Names the volume. */
+  clientRef: string;
+  sizeGb: number;
+  dataCenter: string;
+}
+
+export interface Volume {
+  id: string;
+  clientRef: string;
 }
 
 export interface LaunchRequest {
@@ -47,8 +74,12 @@ export interface LaunchRequest {
   diskGb: number;
   /** Shell script that replaces the image's start command. Comes from the catalog, never from a renter. */
   setup?: string;
-  /** The renter's SSH public key, the only key that can log in. */
-  sshPublicKey: string;
+  /** The renter's SSH public key, the only key that can log in. Null: nobody can. */
+  sshPublicKey: string | null;
+  /** Publish the machine's web address, behind this secret. */
+  webToken?: string;
+  /** Kept disk to attach at DISK_PATH. The machine then starts where the disk is. */
+  volume?: { id: string; dataCenter: string };
   /** Provider-side stop time: a backstop if Noderune's worker is down. */
   stopAt: Date;
 }
@@ -69,6 +100,8 @@ export interface Instance {
   locked: boolean;
   diskGb: number | null;
   image: string | null;
+  /** Use of the busiest GPU in percent. Null when the machine has none or the provider did not say. */
+  gpuUse: number | null;
 }
 
 /** Provider failure. The message never contains credentials or response bodies. */

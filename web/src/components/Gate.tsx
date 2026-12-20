@@ -9,7 +9,7 @@ export default function Gate({
   children,
 }: {
   why: string;
-  example: ReactNode;
+  example?: ReactNode;
   children: ReactNode;
 }) {
   const a = useAccount();
@@ -49,10 +49,12 @@ export default function Gate({
           </>
         )}
       </div>
-      <figure className="gate-example">
-        <figcaption>An example, not your data</figcaption>
-        {example}
-      </figure>
+      {example && (
+        <figure className="gate-example">
+          <figcaption>An example, not your data</figcaption>
+          {example}
+        </figure>
+      )}
     </div>
   );
 }

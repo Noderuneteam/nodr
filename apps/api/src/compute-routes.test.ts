@@ -3,13 +3,17 @@ import { verifyMessage } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { createSiweMessage } from "viem/siwe";
 import {
+  activateDisk,
   credit,
   ensureAccount,
   finishComputeJob,
   getBalance,
   HOLDER_MIN_RUNS,
+  markLaunching,
+  markRunning,
   recordHolderSample,
   replaceOffers,
+  setProviderJobId,
   type Db,
 } from "@noderune/db";
 import { loadPerksConfig } from "@noderune/core";
@@ -60,6 +64,7 @@ describe("compute routes", () => {
         costPerHourMicro: 276_850n,
         pricePerHourMicro: 359_905n,
         availability: "low",
+        diskAvailability: "low",
       },
       {
         offerId: "h100-80gb",
@@ -70,6 +75,7 @@ describe("compute routes", () => {
         costPerHourMicro: 4_396_850n,
         pricePerHourMicro: 5_715_905n,
         availability: "none",
+        diskAvailability: "none",
       },
     ]);
     for (const a of [user.address, admin.address]) {
@@ -111,6 +117,146 @@ describe("compute routes", () => {
   }
   const good = { offerId: "rtx-a5000", imageId: "pytorch-2.8", minutes: 120, sshPublicKey: KEY };
 
+  it("opens programs through a secret link, without an SSH key", async () => {
+    app = build({ COMPUTE_PROVIDER: "runpod", COMPUTE_ACCESS: "all", COMPUTE_POD_PREFIX: "noderune-stg-" });
+    const cookie = await login(user);
+    const rent = (body: object) => req("/api/v1/compute/jobs", { cookie, body });
+    const { sshPublicKey: _, ...noKey } = good;
+    expect((await rent(noKey)).status).toBe(400);
+    const res = await rent({ ...noKey, imageId: "comfyui" });
+    expect(res.status).toBe(201);
+    const job = (await res.json()) as any;
+    expect(job.webUrl).toBeNull();
+    const token = async () =>
+      (
+        await db.query<{ t: string | null }>("SELECT web_token AS t FROM compute_jobs WHERE id = $1", [
+          job.id,
+        ])
+      ).rows[0]!.t;
+    const secret = await token();
+    expect(secret).toMatch(/^[0-9a-f]{48}$/);
+    expect(JSON.stringify(job)).not.toContain(secret);
+
+    await markLaunching(db, job.id, NOW, { status: "queued" }, NOW);
+    await setProviderJobId(db, job.id, "pod1234567");
+    await markRunning(db, job.id, NOW, { host: "203.0.113.1", port: 40000, username: "root" });
+    const path = `/api/v1/compute/jobs/${job.id}`;
+    expect(((await (await req(path, { cookie })).json()) as any).webUrl).toBe(
+      `https://pod1234567-8791.proxy.runpod.net/open/${secret}`,
+    );
+    expect(((await (await req(path, { cookie })).json()) as any).ssh).toBeNull();
+    expect((await req(path, { cookie: await login(admin) })).status).toBe(404);
+    await finishComputeJob(db, job.id, {
+      status: "stopped",
+      reason: "user",
+      billedSeconds: 60,
+      chargeMicro: 1n,
+    });
+    expect(await token()).toBeNull();
+    expect(((await (await req(path, { cookie })).json()) as any).webUrl).toBeNull();
+  });
+
+  it("sells kept disks, attaches them and sets the automatic stop", async () => {
+    const env = { COMPUTE_PROVIDER: "runpod", COMPUTE_ACCESS: "all", COMPUTE_POD_PREFIX: "noderune-stg-" };
+    const cookie = await login(user);
+    const post = (path: string, body: unknown) => req(`/api/v1/compute/${path}`, { cookie, body });
+    const buy = (sizeGb = 50, name = "My models") => post("disks", { name, sizeGb });
+
+    app = build(env);
+    expect(await (await req("/api/v1/compute/offers")).json()).toMatchObject({ disks: { open: false } });
+    expect(await (await buy()).json()).toEqual({ error: "disk_full" });
+    app = build({ ...env, COMPUTE_STORAGE_GB: "500" });
+    expect(await (await req("/api/v1/compute/offers")).json()).toMatchObject({
+      disks: { open: true, pricePerGbDayUsd: "0.004000", path: "/workspace" },
+    });
+    expect((await req("/api/v1/compute/disks", { body: { name: "a", sizeGb: 50 } })).status).toBe(401);
+    expect((await buy(5)).status).toBe(400);
+    expect((await buy(50, "<b>")).status).toBe(400);
+    const made = await buy();
+    expect(made.status).toBe(201);
+    const disk = (await made.json()) as any;
+    expect(disk).toMatchObject({ name: "My models", status: "creating", pricePerDayUsd: "0.200000" });
+
+    expect(await (await post("jobs", { ...good, diskId: disk.id })).json()).toEqual({
+      error: "disk_not_ready",
+    });
+    await activateDisk(db, disk.id, "vol1234567", NOW);
+    const job = await post("jobs", { ...good, diskId: disk.id, idleStopMinutes: 30 });
+    expect(job.status).toBe(201);
+    const { id, ...view } = (await job.json()) as any;
+    expect(view).toMatchObject({ diskId: disk.id, idleStopMinutes: 30, idleSince: null });
+    expect(await (await post(`disks/${disk.id}/delete`, {})).json()).toEqual({ error: "disk_in_use" });
+    const list = (await (await req("/api/v1/compute/disks", { cookie })).json()) as any;
+    expect(list.disks).toMatchObject([{ id: disk.id, jobId: id, status: "ready" }]);
+
+    expect(await (await post(`jobs/${id}/idle-stop`, { minutes: null })).json()).toMatchObject({
+      idleStopMinutes: null,
+    });
+    expect((await post(`jobs/${id}/idle-stop`, { minutes: 5 })).status).toBe(400);
+    const stranger = await login(admin);
+    const theirs = (path: string, body: unknown) =>
+      req(`/api/v1/compute/${path}`, { cookie: stranger, body });
+    expect((await theirs(`jobs/${id}/idle-stop`, { minutes: 30 })).status).toBe(404);
+    expect((await theirs(`disks/${disk.id}/delete`, {})).status).toBe(404);
+    expect((await theirs("jobs", { ...good, diskId: disk.id })).status).toBe(404);
+  });
+
+  it("sells agent seats at one price, only while they are open", async () => {
+    const env = { COMPUTE_PROVIDER: "runpod", COMPUTE_ACCESS: "all", COMPUTE_POD_PREFIX: "noderune-stg-" };
+    const cookie = await login(user);
+    const seats = async () => (await (await req("/api/v1/compute/seats")).json()) as any;
+    const take = (key = KEY) => req("/api/v1/compute/seats", { cookie, body: { sshPublicKey: key } });
+
+    expect(await seats()).toMatchObject({ open: false, total: 0 });
+    app = build(env);
+    expect(await (await take()).json()).toEqual({ error: "seats_closed" });
+
+    app = build({ ...env, COMPUTE_SEATS: "1" });
+    expect(await seats()).toMatchObject({ open: false, machine: null }); // the machine type is not on offer
+    expect((await take()).status).toBe(503);
+    const box = (costPerHourMicro: bigint) =>
+      replaceOffers(db, "runpod", [
+        {
+          offerId: "box-2",
+          gpuTypeId: "cpu:cpu3c:2",
+          name: "2 vCPU",
+          memoryGb: 4,
+          diskGb: 20,
+          costPerHourMicro,
+          pricePerHourMicro: costPerHourMicro * 2n,
+          availability: "high",
+          diskAvailability: "high",
+        },
+      ]);
+    await box(100_001n); // dearer than planned: none is sold
+    expect((await seats()).open).toBe(false);
+    await box(63_000n);
+    expect(await seats()).toEqual({
+      open: true,
+      total: 1,
+      taken: 0,
+      priceUsd: "5.000000",
+      days: 7,
+      freeHours: 24,
+      machine: { name: "2 vCPU", memoryGb: 4, diskGb: 20 },
+    });
+    expect((await req("/api/v1/compute/seats", { body: { sshPublicKey: KEY } })).status).toBe(401);
+    expect((await take("nonsense")).status).toBe(400);
+    const res = await take();
+    expect(res.status).toBe(201);
+    const job = (await res.json()) as any;
+    expect(job).toMatchObject({
+      seat: true,
+      minutes: 10_080,
+      reservedUsd: "5.000000",
+      imageId: "agent-wallet",
+    });
+    expect(await seats()).toMatchObject({ open: false, taken: 1 });
+    expect(await (await take()).json()).toEqual({ error: "open_job_exists" });
+    const longer = await req(`/api/v1/compute/jobs/${job.id}/extend`, { cookie, body: { minutes: 60 } });
+    expect(await longer.json()).toEqual({ error: "seat" });
+  });
+
   it("lists fresh offers with prices and images, and nothing when compute is off", async () => {
     const body = (await (await req("/api/v1/compute/offers")).json()) as any;
     expect(body.enabled).toBe(true);
@@ -123,18 +269,27 @@ describe("compute routes", () => {
       memoryGb: 24,
       pricePerHourUsd: "0.359905",
       availability: "low",
+      diskAvailability: "low",
     });
-    expect(body.images[2]).toEqual({
+    expect(body.images[3]).toEqual({
       id: "openclaw",
       kind: "cpu",
       label: "OpenClaw",
       about: expect.any(String),
       innerPort: 18789,
+      web: false,
+      minMemoryGb: null,
     });
     expect(body.images.map((i: { id: string }) => i.id)).toEqual([
       "coding-agents",
+      "agent-wallet",
       "task-board",
       "openclaw",
+      "comfyui",
+      "transcribe",
+      "fine-tune",
+      "run-script",
+      "jupyter",
       "local-model",
       "pytorch-2.8",
       "cuda-13.2",
@@ -272,6 +427,7 @@ describe("compute routes", () => {
         costPerHourMicro: 4_396_850n,
         pricePerHourMicro: 5_715_905n,
         availability: "high",
+        diskAvailability: "high",
       },
     ]);
     const r = (await (

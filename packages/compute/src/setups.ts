@@ -3,6 +3,8 @@
  * fixed text. Nothing a renter types ever becomes part of one.
  */
 
+import { gate } from "./gate.js";
+
 /** Node from nodejs.org, checked against its published hash. */
 const NODE = `
 v=24.24.0
@@ -15,22 +17,32 @@ rm /tmp/node.tar.xz`;
 export const BOARD_URL = "https://noderune.com/machine/board-1.mjs";
 export const BOARD_HASH = "94d18e180f97f0a7cad95b7561861acda0c60d9a0250196f00e136da0e1558ae";
 
+/** The page for jobs without SSH (gpu-apps.ts). */
+export const RUNNER_URL = "https://noderune.com/machine/runner-1.py";
+export const RUNNER_HASH = "2711fb01a8adf4aba041efa4cb9cf08f5c10ba4c57eee92cb6a7f8fbd36788a2";
+
+/** For the scripts of programs: say how far it is, and start something that comes back when it fails. */
+const TOOLS = `step() { echo "$1"; [ ! -d /opt/noderune/web ] || echo "$1" > /opt/noderune/web/step; }
+keep_running() {
+  setsid nohup bash -c 'while :; do "$@"; sleep 2; done' keep "$@" > /opt/noderune/program.log 2>&1 &
+}`;
+
 /**
  * The start command of a machine. Logging in works right away: the installation runs beside the image's own
  * start script, and \`noderune\` (also shown at every login) says how far it is.
  */
-function setup(install: string, ready: string): string {
-  return `mkdir -p /opt/noderune
+export function setup(install: string, ready: string, webPort?: number): string {
+  return `mkdir -p /opt/noderune${webPort ? gate(webPort) : ""}
 cat > /opt/noderune/setup.sh <<'END_SETUP'
 export DEBIAN_FRONTEND=noninteractive
-${install.trim()}
+${webPort ? `${TOOLS}\n` : ""}${install.trim()}
 END_SETUP
 cat > /opt/noderune/install <<'END_INSTALL'
 #!/bin/bash
 echo installing > /opt/noderune/state
 if bash -eo pipefail /opt/noderune/setup.sh > /opt/noderune/setup.log 2>&1
-then echo ready > /opt/noderune/state
-else echo failed > /opt/noderune/state
+then echo ready > /opt/noderune/state; [ ! -d /opt/noderune/web ] || touch /opt/noderune/web/ready
+else echo failed > /opt/noderune/state; [ ! -d /opt/noderune/web ] || echo "The installation failed. Stop this machine and start another one." > /opt/noderune/web/step
 fi
 END_INSTALL
 cat > /opt/noderune/ready <<'END_READY'
@@ -65,6 +77,32 @@ Then start one of these and sign in with your own account or key:
   opencode    OpenCode`,
 );
 
+/** Lets an agent pay from its owner's agent wallet. A file of this site, like the task board. */
+export const WALLET_URL = "https://noderune.com/machine/wallet-1.mjs";
+export const WALLET_HASH = "dff5121650b13ddd15bedde4bfe3c17507922c0730d67d130baa2745c53be51e";
+
+export const AGENT_WALLET = setup(
+  `export HOME=/root
+${NODE}
+curl -fsSL --retry 5 -o /opt/noderune/wallet.mjs ${WALLET_URL}
+echo "${WALLET_HASH}  /opt/noderune/wallet.mjs" | sha256sum -c -
+printf '#!/bin/bash\\nexec node /opt/noderune/wallet.mjs "$@"\\n' > /usr/local/bin/wallet
+chmod +x /usr/local/bin/wallet
+wallet address > /opt/noderune/agent-address
+npm install -g --no-audit --no-fund --allow-scripts=@anthropic-ai/claude-code \\
+  @anthropic-ai/claude-code@latest @openai/codex@latest
+claude mcp add --scope user wallet -- wallet mcp
+codex mcp add wallet -- wallet mcp
+{ echo; echo "This agent's address, for https://noderune.com/agents:"; echo "  $(cat /opt/noderune/agent-address)"; } >> /opt/noderune/ready`,
+  `
+Ready. First connect your agent wallet: copy the address below to https://noderune.com/agents,
+then run the line that page shows you:  wallet use <your wallet>
+Then open a session that survives a lost connection:  tmux new -s agent
+and start an agent with your own account. It already knows the wallet:
+  claude      Claude Code
+  codex       Codex (without a browser here: codex login --device-auth)`,
+);
+
 export const TASK_BOARD = setup(
   `${NODE}
 npm install -g --no-audit --no-fund --allow-scripts=@opencode/cli @opencode/cli@latest
@@ -95,7 +133,11 @@ The gateway then answers on this machine only. Reach it from home through SSH.`,
 export const LOCAL_MODEL = setup(
   `
 curl -fsSL --retry 5 https://ollama.com/install.sh | sh
-OLLAMA_HOST=127.0.0.1:11434 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > /opt/noderune/ollama.log 2>&1 &
+# On a kept disk the model is downloaded once and is there at the next rental.
+models=/root/.ollama/models
+if mountpoint -q /workspace; then models=/workspace/ollama; fi
+mkdir -p "$models"
+OLLAMA_HOST=127.0.0.1:11434 OLLAMA_KEEP_ALIVE=-1 OLLAMA_MODELS="$models" nohup ollama serve > /opt/noderune/ollama.log 2>&1 &
 for i in $(seq 60); do ollama list && break; sleep 1; done
 ollama pull gpt-oss:20b
 # The first answer takes minutes while the GPU warms up, later ones under a second.

@@ -21,7 +21,7 @@ description: "The short list of what Noderune stores, and what it doesn’t."
 | You do this                            | What we store                                                                                                                                 |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sign in                                | Your public address, the session and the name of your browser. We keep a hash of the session token, not the token                             |
-| Add funds or rent                      | Payments, balance changes and rentals, including your public SSH key                                                                          |
+| Add funds or rent                      | Payments, balance changes, rentals and kept disks, including your public SSH key                                                              |
 | Report a scam                          | The report, your note and your address                                                                                                        |
 | Stay signed in                         | How much $NODR your wallet holds, read about once an hour and deleted after 8 days                                                            |
 | Ask the AI                             | We don’t store your question                                                                                                                  |

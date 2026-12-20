@@ -8,6 +8,10 @@ import rainbow from "../assets/wallets/rainbow.svg?inline";
 import trust from "../assets/wallets/trust.svg?inline";
 import walletConnect from "../assets/wallets/walletConnect.svg?inline";
 
+interface Props {
+  bare?: boolean;
+}
+
 // Wallets on a phone. The ids are RainbowKit's; "rdns" is what the same wallet calls itself when it is installed.
 const apps = [
   { id: "metaMask", name: "MetaMask", icon: metaMask, rdns: "io.metamask" },
@@ -21,13 +25,19 @@ const apps = [
 const opens = { command: "show-modal", commandfor: "wallet-picker" };
 // The same for closing it: on a slow connection the list is open long before its script is there.
 const closes = { command: "close", commandfor: "wallet-picker" };
+/** In the app the menu is beside the page. */
+const { bare = false } = Astro.props;
 const path = Astro.url.pathname.replace(/\/$/, "") || "/";
-const links = [...TOOLS.map((t) => ({ href: t.href, label: t.name })), { href: "/docs", label: "Docs" }];
+const links = [
+  { href: "/app", label: "App" },
+  ...TOOLS.map((t) => ({ href: t.href, label: t.name })),
+  { href: "/docs", label: "Docs" },
+];
 const here = (href: string) =>
   path === href || (href === "/docs" && path.startsWith("/docs/")) ? "page" : undefined;
 ---
 
-<header class="top">
+<header class="top" data-bare={bare}>
   <a class="name" href="/">
     <Mark />
     Noderune

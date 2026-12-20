@@ -22,6 +22,7 @@ import {
 import { createTestDb } from "@noderune/db/testing";
 import type { SeenPayment } from "@noderune/chain";
 import { payoutTick, type PayoutChain } from "../workers/src/payments/payout.js";
+import { tickDisks } from "../workers/src/compute/disks.js";
 import { refreshOffers, tickCompute } from "../workers/src/compute/worker.js";
 
 const ORIGIN = process.env.APP_ORIGIN ?? "http://127.0.0.1:5173";
@@ -34,6 +35,11 @@ const compute = loadComputeConfig({
   COMPUTE_PROVIDER: "mock",
   COMPUTE_ACCESS: "all",
   COMPUTE_POD_PREFIX: "noderune-dev-",
+  COMPUTE_SEATS: "10",
+  COMPUTE_STORAGE_GB: "1000",
+  COMPUTE_MAX_MINUTES: "10080",
+  COMPUTE_MAX_TOTAL_MINUTES: "10080",
+  COMPUTE_CAPITAL_USD: "1000",
 });
 const machines = {
   db,
@@ -203,6 +209,10 @@ const controls: Record<string, (b: any) => Promise<unknown>> = {
   async machines() {
     await refreshOffers(machines);
     await tickCompute(machines);
+    await tickDisks(machines);
+  },
+  gpu: async ({ use }) => {
+    for (const m of machines.provider.machines.values()) m.gpuUse = use;
   },
   meta: async ({ address, meta }) => void registry.set(address.toLowerCase(), meta),
   account: async ({ address }) => ensureAccount(db, getAddress(address)),

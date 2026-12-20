@@ -96,12 +96,12 @@ export async function listLedger(q: Queryable, accountId: string, limit: number)
     `SELECT id::text AS id, kind, amount::text AS amount, asset, created_at FROM (
        (SELECT e.id, e.kind::text AS kind, e.amount_micro AS amount, e.memo->>'asset' AS asset, e.created_at
         FROM ledger_entries e LEFT JOIN reservations r ON r.id = e.reservation_id
-        WHERE e.account_id = $1 AND r.purpose IS DISTINCT FROM 'ai' ORDER BY e.id DESC LIMIT $2)
+        WHERE e.account_id = $1 AND (r.purpose IS NULL OR r.purpose NOT IN ('ai', 'disk')) ORDER BY e.id DESC LIMIT $2)
        UNION ALL
-       (SELECT max(e.id), 'ai', SUM(e.amount_micro), NULL, max(e.created_at)
+       (SELECT max(e.id), r.purpose, SUM(e.amount_micro), NULL, max(e.created_at)
         FROM ledger_entries e JOIN reservations r ON r.id = e.reservation_id
-        WHERE e.account_id = $1 AND r.purpose = 'ai'
-        GROUP BY (r.created_at AT TIME ZONE 'utc')::date HAVING SUM(e.amount_micro) <> 0)
+        WHERE e.account_id = $1 AND r.purpose IN ('ai', 'disk')
+        GROUP BY r.purpose, (r.created_at AT TIME ZONE 'utc')::date HAVING SUM(e.amount_micro) <> 0)
      ) lines ORDER BY lines.id DESC LIMIT $2`,
     [accountId, limit],
   );
