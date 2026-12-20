@@ -13,6 +13,10 @@
     "personal_sign",
     "eth_sign",
   ]);
+  // Connecting does not depend on the network. Everything else does, so it never overlaps with a change of network.
+  const ANYWHERE = new Set(["eth_requestAccounts", "wallet_requestPermissions"]);
+  const MOVES = new Set(["wallet_switchEthereumChain", "wallet_addEthereumChain"]);
+  const held = (method) => WATCHED.has(method) || MOVES.has(method);
   const NAMES = ["ethereum", "okxwallet", "rabby", "coinbaseWalletExtension", "trustwallet"];
   const { parse, stringify } = JSON;
   const { defineProperty, freeze, getOwnPropertyDescriptor } = Object;
@@ -28,11 +32,34 @@
 
   const refuse = (message) => Object.assign(new Error(message), { code: 4001 });
 
+  /** Runs `work` once everything that was already going on in `before` is over. */
+  const signing = new Set();
+  const moving = new Set();
+  function after(before, among, work) {
+    const earlier = [...before];
+    const job = (async () => {
+      await Promise.allSettled(earlier);
+      return work();
+    })();
+    among.add(job);
+    const over = () => void among.delete(job);
+    job.then(over, over);
+    return job;
+  }
+  const chainOf = (real) => real.request({ method: "eth_chainId" }).catch(() => null);
+
   async function guarded(real, method, params) {
-    if (!WATCHED.has(method)) return real.request(params === undefined ? { method } : { method, params });
-    // What was checked is what the wallet gets: a copy the site can no longer change.
+    const plain = () => real.request(params === undefined ? { method } : { method, params });
+    if (MOVES.has(method)) return after(signing, moving, plain);
+    if (!WATCHED.has(method)) return plain();
+    // What was checked is what the wallet gets: a copy, taken now, that the site can no longer change.
     const text = params === undefined ? undefined : stringify(params);
-    const chainId = await real.request({ method: "eth_chainId" }).catch(() => null);
+    if (ANYWHERE.has(method)) return checked(real, method, text);
+    return after(moving, signing, () => checked(real, method, text));
+  }
+
+  async function checked(real, method, text) {
+    const chainId = await chainOf(real);
     const id = ++count;
     const answer = await new Promise((resolve) => {
       waiting.set(id, resolve);
@@ -40,15 +67,13 @@
     });
     if (answer.lost) throw refuse("Noderune was updated or switched off. Reload this page and try again.");
     if (!answer.go) throw refuse("You stopped this request after a warning from Noderune.");
+    if (!ANYWHERE.has(method) && (await chainOf(real)) !== chainId)
+      throw refuse("The network changed while Noderune was checking. Try again.");
     return real.request(text === undefined ? { method } : { method, params: parse(text) });
   }
 
-  const wrapped = new WeakMap();
-  const ours = new WeakSet();
-  function wrap(real) {
-    if (!real || typeof real !== "object" || typeof real.request !== "function" || ours.has(real))
-      return real;
-    if (wrapped.has(real)) return wrapped.get(real);
+  /** The three ways into a wallet, all through the check. */
+  function doors(real) {
     const request = (args) => guarded(real, args?.method, args?.params);
     const answerTo = (payload) =>
       request(payload).then((result) => ({ id: payload.id, jsonrpc: "2.0", result }));
@@ -62,9 +87,18 @@
     const send = (first, second) => {
       if (typeof first === "string") return request({ method: first, params: second });
       if (typeof second === "function") return sendAsync(first, second);
-      return WATCHED.has(first?.method) ? answerTo(first) : real.send(first);
+      return held(first?.method) ? answerTo(first) : real.send(first);
     };
-    const own = { request, send, sendAsync };
+    return { request, send, sendAsync };
+  }
+
+  const wrapped = new WeakMap();
+  const ours = new WeakSet();
+  function wrap(real) {
+    if (!real || typeof real !== "object" || typeof real.request !== "function" || ours.has(real))
+      return real;
+    if (wrapped.has(real)) return wrapped.get(real);
+    const own = doors(real);
     const bound = new Map();
     const stand = new Proxy(
       {},
@@ -125,6 +159,7 @@
       // The wallet fixed its place first; settle() deals with that.
     }
   }
+  const tried = new WeakSet();
   function settle() {
     for (const name of NAMES) {
       const now = window[name];
@@ -132,14 +167,17 @@
       const d = getOwnPropertyDescriptor(window, name);
       if (d?.configurable) watch(name);
       if (ours.has(window[name])) continue;
-      // It can't be replaced, so its own request function is.
-      const real = { request: now.request.bind(now) };
+      // It can't be replaced, so its own functions are.
+      if (tried.has(now)) continue;
+      tried.add(now);
+      const ways = ["request", "send", "sendAsync"].filter((way) => typeof now[way] === "function");
+      const own = doors(Object.fromEntries(ways.map((way) => [way, now[way].bind(now)])));
       try {
-        now.request = (args) => guarded(real, args?.method, args?.params);
-        if (now.request !== real.request) ours.add(now);
+        for (const way of ways) now[way] = own[way];
       } catch {
-        // A frozen wallet object: the guide says which wallets were tried.
+        // A frozen wallet object. Nothing in the page can stand in front of it.
       }
+      if (ways.every((way) => now[way] === own[way])) ours.add(now);
     }
   }
   // A name no wallet has taken yet still reads as undefined, which is what sites look at.

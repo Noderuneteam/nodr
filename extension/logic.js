@@ -23,6 +23,22 @@ const UNREADABLE = finding(
   "This request is not written the way wallets expect, so it could not be checked.",
 );
 
+const NETWORK_UNCLEAR = finding(
+  "NETWORK_UNCLEAR",
+  "unknown",
+  "The site names one network and your wallet is on another, so it is not clear where this would happen.",
+);
+
+/** True for names that only mean something on your own computer or network. No list could know them. */
+export function isLocal(host) {
+  const name = host.toLowerCase().replace(/\.$/, "");
+  if (name === "localhost" || name.endsWith(".localhost") || name === "[::1]") return true;
+  const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(name);
+  if (!ip) return false;
+  const [a, b] = [Number(ip[1]), Number(ip[2])];
+  return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
 const chainOf = (value) => {
   try {
     return Number(BigInt(value));
@@ -102,18 +118,25 @@ export function plan({ method, params, chainId }, host) {
   const asks = ASKS[method];
   if (!asks) return null;
   const list = Array.isArray(params) ? params : params ? [params] : [];
-  const here = chainOf(chainId) === CHAIN_ID;
+  const here = chainOf(chainId);
   const out = { asks, calls: [], findings: [] };
+  // A network the wallet did not name could be ours. If the site and the wallet disagree, the check says so.
+  const elsewhere = (named) => {
+    const there = given(named) ? chainOf(named) : here;
+    if (there !== here && (there === null || there === CHAIN_ID || here === CHAIN_ID))
+      out.findings.push(NETWORK_UNCLEAR);
+    return here !== null && here !== CHAIN_ID && there !== null && there !== CHAIN_ID;
+  };
 
   if (method === "eth_sendTransaction" || method === "eth_signTransaction") {
     const t = list[0];
-    if (given(t?.chainId) ? chainOf(t.chainId) !== CHAIN_ID : !here) return out;
+    if (elsewhere(t?.chainId)) return out;
     const body = transaction(t);
     if (body) out.calls.push({ path: "check/tx", body });
     else out.findings.push(UNREADABLE);
   } else if (method === "wallet_sendCalls") {
     const batch = list[0];
-    if (given(batch?.chainId) ? chainOf(batch.chainId) !== CHAIN_ID : !here) return out;
+    if (elsewhere(batch?.chainId)) return out;
     const calls = Array.isArray(batch?.calls) ? batch.calls : [];
     const bodies = calls.map((c) => transaction(c, batch.from));
     if (!calls.length || calls.length > MAX_CALLS || bodies.includes(null)) out.findings.push(UNREADABLE);
@@ -127,7 +150,7 @@ export function plan({ method, params, chainId }, host) {
     }
     if (!isAddress(list[0]) || !typed?.domain || !typed.types || !typed.primaryType || !typed.message)
       out.findings.push(UNREADABLE);
-    else if (here || chainOf(typed.domain.chainId) === CHAIN_ID) {
+    else if (here === null || here === CHAIN_ID || chainOf(typed.domain.chainId) === CHAIN_ID) {
       const { domain, types, primaryType, message } = typed;
       out.calls.push({
         path: "check/typed-data",

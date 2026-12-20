@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { judge, noAnswer, plan, textOf } from "./logic.js";
+import { isLocal, judge, noAnswer, plan, textOf } from "./logic.js";
 
 const ME = "0x1111111111111111111111111111111111111111";
 const APP = "0x3333333333333333333333333333333333333333";
@@ -23,8 +23,54 @@ describe("what gets checked", () => {
   it("only looks at transactions for Robinhood Chain, whichever way the chain is named", () => {
     const tx = { from: ME, to: APP };
     expect(on("eth_sendTransaction", [tx], "0x1").calls).toEqual([]);
-    expect(on("eth_sendTransaction", [{ ...tx, chainId: "0x1237" }], "0x1").calls).toHaveLength(1);
-    expect(on("eth_sendTransaction", [{ ...tx, chainId: "0x1" }]).calls).toEqual([]);
+    expect(on("eth_sendTransaction", [{ ...tx, chainId: "0xa" }], "0x1")).toMatchObject({
+      calls: [],
+      findings: [],
+    });
+  });
+
+  it("checks, and says so, when the site and the wallet don't name the same network", () => {
+    const tx = { from: ME, to: APP };
+    for (const [named, wallet] of [
+      ["0x1237", "0x1"],
+      ["0x1", HERE],
+      ["what", "0x1"],
+    ]) {
+      const p = on("eth_sendTransaction", [{ ...tx, chainId: named }], wallet);
+      expect(p.calls).toHaveLength(1);
+      expect(codes(p)).toEqual(["NETWORK_UNCLEAR"]);
+    }
+    const batch = { from: ME, calls: [{ to: APP }], chainId: "0x1" };
+    expect(codes(on("wallet_sendCalls", [batch]))).toEqual(["NETWORK_UNCLEAR"]);
+  });
+
+  it("checks when the wallet does not say where it is", () => {
+    expect(on("eth_sendTransaction", [{ from: ME, to: APP }], null)).toMatchObject({
+      calls: [{ path: "check/tx" }],
+      findings: [],
+    });
+  });
+
+  it("only skips the site check for names on your own network", () => {
+    for (const host of [
+      "localhost",
+      "app.localhost",
+      "127.0.0.1",
+      "192.168.1.5",
+      "10.0.0.1",
+      "172.16.0.1",
+      "[::1]",
+    ])
+      expect(isLocal(host), host).toBe(true);
+    for (const host of [
+      "8.8.8.8",
+      "172.32.0.1",
+      "127.0.0.1.evil.xyz",
+      "localhost.evil.xyz",
+      "a_b.evil.xyz",
+      "[2001:db8::1]",
+    ])
+      expect(isLocal(host), host).toBe(false);
   });
 
   it("says so when a request can't be read, instead of letting it pass", () => {

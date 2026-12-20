@@ -167,8 +167,8 @@ export function registerImmunityRoutes(app: App, kit: RouteKit, db: Db, cfg: Imm
     c.header("Cache-Control", "public, max-age=60");
     return c.json({
       reports: rows.map((r) => ({
+        // Not what was reported: a transaction would point to the wallet that was robbed.
         kind: r.kind,
-        target: r.target,
         reportedAt: r.reportedAt.toISOString(),
         decidedAt: r.decidedAt.toISOString(),
         entries: r.entries,

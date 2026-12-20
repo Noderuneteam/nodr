@@ -16,8 +16,6 @@ interface Entry {
   reason: string;
 }
 interface Story {
-  kind: "tx" | "address" | "domain";
-  target: string;
   reportedAt: string;
   decidedAt: string;
   entries: Entry[];

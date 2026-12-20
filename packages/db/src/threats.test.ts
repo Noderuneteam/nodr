@@ -18,6 +18,7 @@ describe("threat list", () => {
   it("normalizes domains, including IDNs and URLs", () => {
     expect(normalizeDomain("HTTPS://Claim.Example.COM./airdrop?x=1")).toBe("claim.example.com");
     expect(normalizeDomain("exаmple.com")).toBe("xn--exmple-4nf.com"); // Cyrillic "а"
+    expect(normalizeDomain("https://claim_now.evil.xyz/a")).toBe("claim_now.evil.xyz");
     expect(normalizeDomain("localhost")).toBeNull();
     expect(normalizeDomain("not a domain")).toBeNull();
   });

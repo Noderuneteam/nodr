@@ -1,4 +1,4 @@
-import { judge, noAnswer, plan } from "./logic.js";
+import { isLocal, judge, noAnswer, plan } from "./logic.js";
 
 const API = "https://noderune.com/api/v1/";
 const TIMEOUT_MS = 15_000;
@@ -17,14 +17,13 @@ async function ask(path, body) {
 
 const sites = new Map();
 async function checkSite(host) {
+  if (isLocal(host)) return [];
   const known = sites.get(host);
   if (known && known.until > Date.now()) return known.findings;
   let findings;
   try {
     const r = await ask("check/domain", { url: host });
-    // A name on your own network, such as localhost, is on no list.
-    if (r.status === 400) findings = [];
-    else if (r.status === 200) findings = r.body.findings;
+    if (r.status === 200) findings = r.body.findings;
     else return [noAnswer("site")];
   } catch {
     return [noAnswer("site")];

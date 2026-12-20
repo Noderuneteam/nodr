@@ -193,7 +193,7 @@ describe("immunity routes", () => {
       const text = await (await req("/api/v1/threats/reports")).text();
       expect(text).not.toContain("private story");
       expect(text.toLowerCase()).not.toContain(user.address.toLowerCase().slice(2));
-      return (JSON.parse(text) as { reports: { target: string; published: unknown }[] }).reports;
+      return (JSON.parse(text) as { reports: { published: unknown }[] }).reports;
     };
     expect(await stories()).toEqual([]);
     const listed = await req(`/api/v1/admin/reports/${filed.id}/decision`, {
@@ -207,7 +207,6 @@ describe("immunity routes", () => {
     expect(listed.status).toBe(200);
     expect(await stories()).toMatchObject([
       {
-        target: "evil-claim.xyz",
         entries: [{ value: "evil-claim.xyz", reason: "hidden script" }],
         published: null,
       },

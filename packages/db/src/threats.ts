@@ -12,7 +12,7 @@ export function normalizeDomain(input: string): string | null {
   if (!raw || raw.length > 2048) return null;
   try {
     const host = new URL(raw.includes("://") ? raw : `https://${raw}`).hostname.replace(/\.$/, "");
-    return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host) && host.length <= 253 ? host : null;
+    return /^[a-z0-9_-]+(\.[a-z0-9_-]+)+$/.test(host) && host.length <= 253 ? host : null;
   } catch {
     return null;
   }
