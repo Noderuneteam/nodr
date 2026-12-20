@@ -33,9 +33,14 @@ describe("the published tool", () => {
         m[1] === undefined ? m[2]! : `--banner:js=${m[1]}`,
       );
       const esbuild = at("../../../node_modules/esbuild/bin/esbuild");
+      // A script on Windows. Elsewhere its installation puts the program itself there.
+      const script = readFileSync(esbuild).subarray(0, 2).toString() === "#!";
       execFileSync(
-        process.execPath,
-        [esbuild, ...args.slice(1).map((a) => (a.startsWith("--outfile=") ? `--outfile=${out}` : a))],
+        script ? process.execPath : esbuild,
+        [
+          ...(script ? [esbuild] : []),
+          ...args.slice(1).map((a) => (a.startsWith("--outfile=") ? `--outfile=${out}` : a)),
+        ],
         { cwd: at(".."), stdio: "pipe" },
       );
       // Not toBe on the text: a difference would print the whole file.
