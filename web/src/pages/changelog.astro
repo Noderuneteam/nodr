@@ -21,6 +21,33 @@ interface Version {
 /** Newest first. Only what visitors can use or notice belongs here. */
 const VERSIONS: Version[] = [
   {
+    id: "v0.5.1",
+    day: "2026-12-21",
+    date: "21 December 2026",
+    about: "Three small things that save you time.",
+    changes: [
+      {
+        name: "Copy a check for a friend",
+        href: "/check",
+        text: "One press copies the verdict and the reasons as plain text for a chat. Your wallet is left out, and a bad site is written so that nobody can click it.",
+      },
+      {
+        name: "Your machine tells you",
+        href: "/docs/machines#notifications",
+        text: "Get a notification when it runs, 10 minutes before it ends and when it stops by itself.",
+      },
+      {
+        name: "See if a fix worked",
+        href: "/docs/footprint#read-it-again-after-a-fix",
+        text: "Footprint compares your score with the last one and names what is gone and what is new. The score stays in your browser.",
+      },
+    ],
+    fixed: [
+      "The header has three menus instead of nine links, and stays in view while you scroll.",
+      "Your wallet’s panel opens where you can see it, however far down you are.",
+    ],
+  },
+  {
     id: "v0.5",
     day: "2026-12-21",
     date: "21 December 2026",

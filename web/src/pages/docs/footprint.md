@@ -28,6 +28,10 @@ It reads public data only. A higher score means you are more exposed. It says no
 
 Below 25 is low, from 25 is medium and from 55 is high. The total stops at 100.
 
+## Read it again after a fix
+
+The next report about the same wallets shows how many points it is up or down, what is gone and what is new. For this your browser keeps the score, the points per signal and a code made from the addresses, for the last ten reports. The addresses themselves are not written down, but someone who uses your browser and knows an address could test it against the code. **Forget my scores** deletes all of them.
+
 ## What it can’t see
 
 It reads USDG and WETH transfers. **Plain ETH transfers are not included**, because they don’t appear in the records it uses. Services can only be recognised if we have a label for them, and that collection is still small. So a low score means “little found”, not “invisible”.

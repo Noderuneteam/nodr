@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { canNotify, HEADS_UP_MINUTES, headsUpOn, turnOffHeadsUp, turnOnHeadsUp } from "../lib/heads-up";
 import { cents, dollars, micro, span, when } from "../lib/money";
 import {
   OPEN_RENTAL,
@@ -104,6 +105,49 @@ export function RunningMachine({ job, rentals }: { job: Job; rentals: Rentals })
       disk={rentals.disks.find((d) => d.id === job.diskId)?.name}
       read={rentals.read}
     />
+  );
+}
+
+/** Notifications about the rental, for people who look at another tab meanwhile. */
+function HeadsUp() {
+  const [on, setOn] = useState(headsUpOn);
+  const [says, setSays] = useState<string | null>(null);
+  if (!canNotify()) return null;
+  const turnOn = async () => {
+    const r = await turnOnHeadsUp();
+    setOn(r === "on");
+    setSays(
+      r === "blocked"
+        ? "Your browser blocks notifications from this site. You can allow them in its settings."
+        : r === "unsupported"
+          ? "This browser can’t show them. The title of this tab changes instead."
+          : null,
+    );
+  };
+  return (
+    <div className="heads-up" role="status">
+      {on ? (
+        <p className="aside">
+          You get a notification when it runs, {HEADS_UP_MINUTES} minutes before it ends and when it stops by
+          itself. Keep this tab open.{" "}
+          <button
+            type="button"
+            className="as-link"
+            onClick={() => {
+              turnOffHeadsUp();
+              setOn(false);
+            }}
+          >
+            Turn it off
+          </button>
+        </p>
+      ) : (
+        <button type="button" className="button is-second" onClick={() => void turnOn()}>
+          Notify me
+        </button>
+      )}
+      {says && <p className="aside">{says}</p>}
+    </div>
   );
 }
 
@@ -299,9 +343,12 @@ export function Machine({
               ? job.seat
                 ? "If it ran for 24 hours or less, the whole price is on its way back to your balance."
                 : "You pay for the minutes it ran. The rest is on its way back to your balance."
-              : "You can leave this page. The machine keeps starting."}
+              : image?.web
+                ? `You can leave this page. When it runs, the button to open ${image.label} appears here.`
+                : "You can leave this page. The machine keeps starting."}
           </p>
         )}
+        {!ending && !job.seat && <HeadsUp />}
         {!ending && image?.kind === "gpu" && (
           <div className="extend">
             <label htmlFor="r-idle">Stop early when the GPU does nothing</label>

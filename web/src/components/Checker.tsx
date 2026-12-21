@@ -6,6 +6,7 @@ import { CheckError, runCheck, type CheckResult } from "../lib/api";
 import { saveCheck, type CheckThis } from "../lib/checks";
 import { detect, type Request } from "../lib/detect";
 import { EXAMPLES, RECORDED } from "../lib/examples";
+import { shareText } from "../lib/share";
 import { advice, describeChange, explain, markFor, shortenAddresses } from "../lib/explain";
 
 interface Shown {
@@ -192,6 +193,37 @@ export default function Checker({ sample = false }: { sample?: boolean }) {
   );
 }
 
+function CopyResult({ request, result }: Pick<Shown, "request" | "result">) {
+  const [done, setDone] = useState<"yes" | "no" | null>(null);
+  const [at] = useState(() => new Date());
+  return (
+    <p className="copy-result">
+      <button
+        type="button"
+        className="as-link"
+        onClick={() =>
+          void navigator.clipboard.writeText(shareText(request, result, at)).then(
+            () => {
+              setDone("yes");
+              setTimeout(() => setDone(null), 4000);
+            },
+            () => setDone("no"),
+          )
+        }
+      >
+        Copy the result
+      </button>{" "}
+      <span role="status">
+        {done === "yes"
+          ? "Copied. Paste it to whoever sent you this."
+          : done === "no"
+            ? "Your browser didn’t allow it."
+            : ""}
+      </span>
+    </p>
+  );
+}
+
 function Answer({ request, result, recordedAt }: Shown) {
   const lines = explain(request, result);
   const isData = request.kind === "tx";
@@ -261,6 +293,7 @@ function Answer({ request, result, recordedAt }: Shown) {
                 : `Simulated at block ${block}.`}
             </p>
           )}
+          {!recordedAt && <CopyResult request={request} result={result} />}
           {/* A delegation list is not part of what the AI is given, so it must not explain such a request as if it were ordinary. */}
           {!recordedAt &&
             (request.kind === "typed" ||

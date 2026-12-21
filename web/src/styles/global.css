@@ -3689,6 +3689,38 @@ mark {
 .tool .extend select {
   width: auto;
 }
+.as-link {
+  border: 0;
+  background: none;
+  padding: 0.2rem 0;
+  font: inherit;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--soft);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.35em;
+}
+.as-link:hover {
+  text-decoration-color: currentColor;
+}
+.copy-result span {
+  color: var(--soft);
+  font-size: 0.9375rem;
+}
+.heads-up {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+}
+.since {
+  display: grid;
+  gap: 0.25rem;
+  padding-block: 0.9rem;
+  border-block: 1px solid var(--line);
+}
+.since[data-way="down"] strong {
+  color: var(--ok);
+}
 .sure {
   display: grid;
   gap: 1rem;

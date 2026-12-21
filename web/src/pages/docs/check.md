@@ -45,6 +45,10 @@ The coloured parts of the data are the parts that matter: who gets the power, an
 
 For a transaction you also see the block it was simulated at. The chain moves on, so check again if you come back an hour later.
 
+## Send it to a friend
+
+**Copy the result** gives you the verdict and the reasons as plain text, ready for a chat. The wallet that would sign is not in it. The address of a site is written with `[.]`, so nobody opens it by accident.
+
 ## What happens to what you paste
 
 Checks run on our server, because the simulation has to. They aren’t tied to an account. Recovery phrases and private keys are caught in your browser and never sent. See [What we keep](/docs/data).

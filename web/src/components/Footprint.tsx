@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { isAddress } from "viem";
 import { EXPOSURE } from "../lib/exposure";
+import { forgetScores, keepScore, reportKey, SIGNALS, toScore, type Change } from "../lib/footprint-log";
+import { when } from "../lib/money";
 import { api, ApiError, say, useAccount } from "../lib/session";
 import Gate from "./Gate";
 
@@ -59,6 +61,17 @@ function Form({ me }: { me: string }) {
   const [problem, setProblem] = useState<string | null>(null);
   const busy = starting || job?.status === "queued" || job?.status === "running";
   const id = busy ? job?.id : undefined;
+  const asked = useRef<[string, string[]] | null>(null);
+  const [change, setChange] = useState<Change | null>(null);
+  const [forgot, setForgot] = useState(false);
+
+  const result = job?.status === "done" ? job.result : undefined;
+  useEffect(() => {
+    if (!result || !asked.current) return;
+    setChange(keepScore(reportKey(...asked.current, result.coverage), toScore(result)));
+    setForgot(false);
+    asked.current = null;
+  }, [result]);
 
   useEffect(() => {
     if (!id) return;
@@ -106,6 +119,8 @@ function Form({ me }: { me: string }) {
     setStarting(true);
     setProblem(null);
     setJob(null);
+    setChange(null);
+    asked.current = [who.trim(), own];
     try {
       setJob(await api<Job>("privacy/footprint", { body: { address: who.trim(), ownWallets: own } }));
     } catch (err) {
@@ -114,7 +129,7 @@ function Form({ me }: { me: string }) {
       setStarting(false);
     }
   };
-  const r = job?.status === "done" ? job.result : undefined;
+  const r = result;
 
   return (
     <>
@@ -169,6 +184,7 @@ function Form({ me }: { me: string }) {
               <p>
                 <strong>Exposure is {r.level}.</strong> {EXPOSURE[r.level]}
               </p>
+              {change && !forgot && <Since change={change} now={r.score} />}
               <p className="aside">
                 From {r.stats.transfers.toLocaleString("en-US")} token{" "}
                 {r.stats.transfers === 1 ? "transfer" : "transfers"} with{" "}
@@ -177,6 +193,23 @@ function Form({ me }: { me: string }) {
                 {!r.coverage.nativeTransfers &&
                   " Plain ETH payments are not in it yet, so the real number can be higher."}
                 {!r.coverage.complete && " Part of the history could not be read."}
+              </p>
+              <p className="aside">
+                {forgot
+                  ? "Forgotten. The next report starts fresh."
+                  : "Read it again after a change, and you see what it did. The score is kept in this browser only. "}
+                {!forgot && (
+                  <button
+                    type="button"
+                    className="as-link"
+                    onClick={() => {
+                      forgetScores();
+                      setForgot(true);
+                    }}
+                  >
+                    Forget my scores
+                  </button>
+                )}
               </p>
             </div>
           ) : busy ? (
@@ -211,6 +244,26 @@ function Form({ me }: { me: string }) {
       )}
       <Track />
     </>
+  );
+}
+
+/** What a fix has done since the last report. */
+function Since({ change, now }: { change: Change; now: number }) {
+  const d = now - change.before;
+  const names = (codes: string[]) => codes.map((c) => SIGNALS[c] ?? "Another signal").join("; ");
+  return (
+    <div className="since" data-way={d < 0 ? "down" : d > 0 ? "up" : "same"}>
+      <p>
+        <strong>
+          {d === 0
+            ? "The same as last time"
+            : `${Math.abs(d)} ${Math.abs(d) === 1 ? "point" : "points"} ${d < 0 ? "lower" : "higher"} than last time`}
+        </strong>{" "}
+        ({change.before} on {when(new Date(change.since).toISOString())}).
+      </p>
+      {change.gone.length > 0 && <p>Gone: {names(change.gone)}.</p>}
+      {change.added.length > 0 && <p>New: {names(change.added)}.</p>}
+    </div>
   );
 }
 

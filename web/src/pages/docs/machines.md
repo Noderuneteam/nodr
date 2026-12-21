@@ -72,6 +72,12 @@ ssh -N -L 11434:127.0.0.1:11434 -p 40022 root@203.0.113.7   # Ollama
 
 Then open `http://127.0.0.1:18789`, or point your program at `http://127.0.0.1:11434`. While a machine runs, the [machines page](/machines) shows this command with your own address filled in.
 
+## Notifications
+
+Press **Notify me** on the page of your machine. Your browser then tells you when it runs, 10 minutes before it ends and when it stops by itself. The page has to stay open in a tab, and your browser asks for permission first. Without permission the title of the tab still changes.
+
+`Running` means that the machine is on. A program such as ComfyUI may still be installing, and its page shows how far it is.
+
 ## Keep a job running
 
 If you disconnect, anything you started directly stops with you. Start it inside `tmux`:

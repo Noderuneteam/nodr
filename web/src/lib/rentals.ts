@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { refreshAccount } from "../scripts/account";
 import type { Offers } from "../scripts/live";
+import { headsUpOn, useHeadsUp } from "./heads-up";
 import { cents, dollars, micro } from "./money";
 import { usePolling } from "./polling";
 import { api, ApiError, say, useAccount } from "./session";
@@ -157,7 +158,10 @@ export function useRentals(): Rentals {
   const moving =
     (status && (status !== "running" || mine?.stopRequested)) ||
     disks.some((d) => d.status === "creating" || d.status === "deleting");
-  usePolling(read, moving ? 5_000 : status ? 15_000 : null);
+  const starting = status === "queued" || status === "launching";
+  // Whoever waits for a machine looks at another tab meanwhile.
+  usePolling(read, moving ? 5_000 : status ? 15_000 : null, () => starting || headsUpOn());
+  useHeadsUp(jobs, (j) => market?.images.find((i) => i.id === j.imageId)?.label ?? "It");
 
   return { market, jobs, disks, mine, ready: market !== null && (!who || mineNow !== null), problem, read };
 }
