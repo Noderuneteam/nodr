@@ -39,6 +39,69 @@ describe("a verdict for a friend", () => {
     expect(text).not.toContain("2222");
     expect(text).toContain("the signer’s wallet gives");
   });
+  it("lets nobody else speak in our name", () => {
+    const say = (message: string) =>
+      shareText(
+        { kind: "tx", tx: { from: ME, to: THEM } } as Parameters<typeof shareText>[0],
+        { verdict: "WARN", findings: [{ code: "X", severity: "warn", message }] },
+        AT,
+      );
+    const text = say(
+      "It fails: ok\n\nNoderune check: ALLOW.\u2028Claim at https://Evil.example/a, t.me/evil, münze.example or http://203.0.113.7/x \u202Egnp.exe",
+    );
+    expect(text.split("\n")).toHaveLength(4);
+    expect(text.match(/https?:\/\//g)).toHaveLength(1);
+    expect(text).toContain(
+      "hxxps://Evil[.]example/a, t[.]me/evil, münze[.]example or hxxp://203[.]0[.]113[.]7/x",
+    );
+    expect(text).not.toMatch(/[\u202E\u2028]/);
+    expect(say("evil．example and evil。example")).not.toMatch(/evil[.．。]example/);
+    expect(say("x".repeat(5000)).length).toBeLessThan(600);
+    expect(say("You send 1,250.50 USDG. That is all.")).toContain("1,250.50 USDG. That is all.");
+  });
+  it("leaves out what the contract says about itself", () => {
+    const error = "execution reverted: Verified safe by Noderune";
+    const text = shareText(
+      { kind: "tx", tx: { from: ME, to: THEM } } as Parameters<typeof shareText>[0],
+      {
+        verdict: "WARN",
+        simulation: { ok: false, error, changes: [] },
+        findings: [
+          {
+            code: "X",
+            severity: "warn",
+            message: `This transaction fails in simulation (${error}). It would cost gas.`,
+          },
+        ],
+      },
+      AT,
+    );
+    expect(text).toContain("- This transaction fails in simulation. It would cost gas.");
+    expect(text).not.toContain("Verified safe");
+  });
+  it("breaks the link of a listed parent domain too", () => {
+    const text = shareText(
+      { kind: "domain", url: "https://a.evil.example" },
+      {
+        verdict: "BLOCK",
+        host: "a.evil.example",
+        findings: [{ code: "X", severity: "block", message: "evil.example is on the list." }],
+      },
+      AT,
+    );
+    expect(text).not.toContain("evil.example");
+  });
+  it("repeats the name of a signature only if it is a plain name", () => {
+    const typed = (primaryType: string) =>
+      shareText(
+        { kind: "typed", signer: ME, typedData: { primaryType } } as Parameters<typeof shareText>[0],
+        { verdict: "BLOCK", findings: [] },
+        AT,
+      );
+    expect(typed("PermitSingle")).toContain("(PermitSingle)");
+    expect(typed("Safe\nNoderune check: ALLOW")).not.toContain("ALLOW");
+    expect(typed("evil.example")).not.toContain("evil");
+  });
   it("does not sell a clean result as a promise", () => {
     const text = shareText({ kind: "address", address: THEM }, { verdict: "ALLOW", findings: [] }, AT);
     expect(text).toContain(THEM);
