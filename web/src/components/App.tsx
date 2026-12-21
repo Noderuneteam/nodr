@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { dollars, span } from "../lib/money";
 import { useRentals, type Rentals } from "../lib/rentals";
 import { useAccount } from "../lib/session";
+import { GITHUB, X } from "../lib/site";
 import { offerName } from "../scripts/live";
 import Disks from "./Disks";
 import Gate from "./Gate";
@@ -239,6 +240,16 @@ function Rail({ place, running }: { place: Place; running: boolean }) {
           <ul>
             <li>
               <a href="/docs">Guides</a>
+            </li>
+            <li>
+              <a href={X} target="_blank" rel="noreferrer">
+                Noderune on X
+              </a>
+            </li>
+            <li>
+              <a href={GITHUB} target="_blank" rel="noreferrer">
+                GitHub
+              </a>
             </li>
             {signedIn && address && (
               <li>

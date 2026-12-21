@@ -1,5 +1,6 @@
 ---
 import Mark from "./Mark.astro";
+import Social from "./Social.astro";
 import { MENUS } from "../lib/site";
 import metaMask from "../assets/wallets/metaMask.svg?inline";
 import okx from "../assets/wallets/okx.svg?inline";
@@ -51,6 +52,7 @@ const here = (href: string) =>
                 <small>{l.about}</small>
               </a>
             ))}
+            {m.name === "Hub" && <Social />}
           </div>
         </div>
       </details>
@@ -120,6 +122,7 @@ const here = (href: string) =>
             ))}
         </Fragment>
       ))}
+      <Social />
     </nav>
   </details>
 </header>

@@ -1,3 +1,6 @@
+export const X = "https://x.com/noderune";
+export const GITHUB = "https://github.com/Noderuneteam/nodr";
+
 /** Every page the header, the footer and the docs sidebar link to. */
 export const TOOLS = [
   { href: "/check", name: "Check" },

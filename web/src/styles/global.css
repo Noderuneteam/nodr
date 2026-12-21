@@ -3693,6 +3693,46 @@ mark {
 .tool .extend select {
   width: auto;
 }
+.social {
+  display: flex;
+  gap: 1.5rem;
+}
+.social a,
+.top .drop-panel .social a,
+.top .menu .social a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  font-size: 1rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+.social svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: currentColor;
+}
+.top .drop-panel .social {
+  margin: 0.4rem 0.9rem 0;
+  padding-block: 0.5rem 0.2rem;
+  border-top: 1px solid var(--line);
+}
+.top .menu .social {
+  width: 100%;
+  margin-top: 0.9rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .social a:hover,
+  .top .drop-panel .social a:hover {
+    background: none;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+}
 .as-link {
   border: 0;
   background: none;
