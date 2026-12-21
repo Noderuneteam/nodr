@@ -81,7 +81,7 @@ export class WalletError extends Error {
 }
 
 /** Wallets refuse to sign for another network than the one they are on. */
-async function onRobinhoodChain(who: string): Promise<Address> {
+export async function onRobinhoodChain(who: string): Promise<Address> {
   await settled;
   const c = getAccount(config);
   if (c.status !== "connected" || c.address.toLowerCase() !== who.toLowerCase())

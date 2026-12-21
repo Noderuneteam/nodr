@@ -11,6 +11,7 @@ import "../styles/app.css";
 
 const AgentWallet = lazy(() => import("./AgentWallet"));
 const ApiKeys = lazy(() => import("./ApiKeys"));
+const Nodr = lazy(() => import("./Nodr"));
 const Balance = lazy(() => import("./Balance"));
 const Checker = lazy(() => import("./Checker"));
 const YourChecks = lazy(() => import("./YourChecks"));
@@ -41,7 +42,13 @@ const MENU = [
       { id: "checks", label: "Your checks" },
     ],
   },
-  { name: "Money", items: [{ id: "balance", label: "Balance" }] },
+  {
+    name: "Money",
+    items: [
+      { id: "balance", label: "Balance" },
+      { id: "nodr", label: "$NODR" },
+    ],
+  },
 ] as const;
 type Place = (typeof MENU)[number]["items"][number]["id"];
 const PLACES = MENU.flatMap((g) => g.items.map((i) => i.id as Place));
@@ -74,6 +81,7 @@ const GOALS = [
   { to: "boxes/coding-agents", does: "Keep a coding agent working", with: "A small machine that stays on" },
   { to: "wallet", does: "Let an agent pay", with: "A wallet you own, with limits you set" },
   { to: "check", does: "Check before you sign", with: "Paste an address, a site or a request" },
+  { to: "nodr", does: "Put $NODR to use", with: "Pay less for machines, ask the AI more" },
 ];
 
 export default function App() {
@@ -180,6 +188,15 @@ export default function App() {
               <YourChecks />
             </>
           )}
+          {place === "nodr" && (
+            <>
+              {title(
+                "$NODR",
+                "Every tool works without it. Hold it, and machines cost less and the AI answers more.",
+              )}
+              <Nodr />
+            </>
+          )}
           {place === "balance" && (
             <>
               {title("Balance")}
@@ -273,6 +290,7 @@ function Home({
   title: (text: string, lead?: ReactNode) => ReactNode;
 }) {
   const { mine, market, disks } = rentals;
+  const account = useAccount();
   const offer = market?.offers.find((o) => o.id === mine?.offerId);
   const unpaid = disks.find(
     (d) => d.status === "ready" && d.paidUntil && Date.parse(d.paidUntil) < Date.now(),
@@ -280,6 +298,14 @@ function Home({
   return (
     <>
       {title("What do you want to do?")}
+      {!mine && account.balanceUsd !== null && Number(account.balanceUsd) <= 0 && (
+        <a className="app-now" href="#balance">
+          <strong>Add money first</strong>
+          <span>
+            Machines are paid from your balance, in ETH or USDG. What you don’t use you can take out.
+          </span>
+        </a>
+      )}
       {mine && (
         <a className="app-now" href="#machine">
           <strong>
@@ -327,6 +353,7 @@ function RentPage({ rentals, kind, program }: { rentals: Rentals; kind: string; 
           disks={disks}
           kind={kind}
           program={program}
+          places={{ balance: "#balance", nodr: "#nodr" }}
           started={() => {
             void read();
             location.hash = "machine";

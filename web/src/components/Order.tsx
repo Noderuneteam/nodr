@@ -1,8 +1,9 @@
-import { useEffect, useState, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { reservationFor } from "../../../packages/compute/src/pricing";
 import { cents, dollars, micro, span } from "../lib/money";
 import { api, useAccount } from "../lib/session";
-import { connectOrSignIn } from "../scripts/account";
+import { connectOrSignIn, refreshAccount } from "../scripts/account";
+import { usePolling } from "../lib/polling";
 import { diskPay, problemOf, type Disk, type Job, type Market } from "../lib/rentals";
 import "../styles/order.css";
 
@@ -15,6 +16,22 @@ const savedKey = () => {
     return "";
   }
 };
+/** The last choice, for whoever leaves to add money and comes back. Gone with the tab. */
+interface Choice {
+  image: string;
+  id: string;
+  minutes: number;
+  idle: number;
+}
+const choiceKey = (kind: string | undefined) => `order-${kind ?? "all"}`;
+function lastChoice(kind: string | undefined): Partial<Choice> {
+  try {
+    const c = JSON.parse(sessionStorage.getItem(choiceKey(kind)) ?? "{}") as Partial<Choice> | null;
+    return typeof c === "object" && c !== null ? c : {};
+  } catch {
+    return {};
+  }
+}
 const FREE: Record<string, string> = {
   high: "Many free",
   medium: "Some free",
@@ -29,6 +46,7 @@ export default function Order({
   disks,
   kind,
   program,
+  places = { balance: "/account", nodr: "/app#nodr" },
   started,
 }: {
   market: Market;
@@ -37,22 +55,41 @@ export default function Order({
   kind?: string;
   /** The program chosen beforehand. */
   program?: string;
+  /** Where to add money, and where $NODR is explained. */
+  places?: { balance: string; nodr: string };
   started: (job: Job) => void;
 }) {
   const account = useAccount();
   const images = market.images.filter(
     (i) => (!kind || i.kind === kind) && market.offers.some((o) => o.kind === i.kind),
   );
-  const [image, setImage] = useState(program ?? "");
-  const [id, setId] = useState("");
-  const [wanted, setWanted] = useState(60);
+  const [last] = useState(() => lastChoice(kind));
+  const [image, setImage] = useState(program ?? last.image ?? "");
+  const [id, setId] = useState(last.id ?? "");
+  const [wanted, setWanted] = useState(last.minutes ?? 60);
   const [diskId, setDiskId] = useState("");
-  const [idle, setIdle] = useState(0);
+  const [idle, setIdle] = useState(last.idle ?? 0);
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [says, setSays] = useState<string | null>(null);
   const [off, setOff] = useState(0);
   useEffect(() => setKey(savedKey()), []);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(choiceKey(kind), JSON.stringify({ image, id, minutes: wanted, idle }));
+    } catch {
+      // It is chosen again next time.
+    }
+  }, [kind, image, id, wanted, idle]);
+  // On a phone the price is far below the choices, so it follows along until it is on screen itself.
+  const out = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(true);
+  useEffect(() => {
+    if (!out.current) return;
+    const watch = new IntersectionObserver(([e]) => setSeen(e!.isIntersecting), { threshold: 0.25 });
+    watch.observe(out.current);
+    return () => watch.disconnect();
+  }, []);
   useEffect(() => {
     if (!account.signedIn) return setOff(0);
     let here = true;
@@ -64,6 +101,17 @@ export default function Order({
       here = false;
     };
   }, [account.signedIn]);
+
+  // Money may arrive in another tab. An old balance must not keep the start button away.
+  const { signedIn } = account;
+  const look = useCallback(async () => refreshAccount(), []);
+  useEffect(() => {
+    if (!signedIn) return;
+    refreshAccount();
+    addEventListener("focus", refreshAccount);
+    return () => removeEventListener("focus", refreshAccount);
+  }, [signedIn]);
+  usePolling(look, signedIn ? 15_000 : null);
 
   const img = images.find((i) => i.id === image) ?? images[0];
   const disk = disks.find((d) => d.id === diskId && d.status === "ready");
@@ -83,6 +131,25 @@ export default function Order({
   const lengths = LENGTHS.filter((m) => m <= market.maxMinutes);
   const minutes = lengths.includes(wanted) ? wanted : lengths.at(-1)!;
   const held = reservationFor(minutes * 60, micro(offer.pricePerHourUsd));
+  // A holder may pay less than this, so nobody is sent away over the difference.
+  const least = (held * BigInt(100 - off)) / 100n;
+  const has = account.balanceUsd === null ? null : micro(account.balanceUsd);
+  const short = has !== null && has + 10_000n < least ? least - has : 0n;
+  const go = short ? (
+    <a className="button" href={places.balance}>
+      Add {dollars(cents(short))} or more
+    </a>
+  ) : (
+    <button type="submit" className="button" aria-disabled={busy || account.busy !== null}>
+      {account.signedIn
+        ? busy
+          ? "Starting it…"
+          : "Start the machine"
+        : account.address
+          ? "Sign in to start"
+          : "Connect wallet to start"}
+    </button>
+  );
   const idleStop = img.kind === "gpu" && idle > 0 && idle < minutes ? idle : 0;
   const most = Math.max(...fitting.map((o) => o.memoryGb));
 
@@ -234,7 +301,7 @@ export default function Order({
         )}
       </div>
 
-      <div className="order-out">
+      <div className="order-out" ref={out}>
         <p className="order-what">
           {img.label}
           <span>
@@ -245,27 +312,39 @@ export default function Order({
         <p>
           is the most it can cost. It’s set aside when you start, and you get back every minute you don’t use.
         </p>
-        {off > 0 && (
+        {off > 0 ? (
           <p>You hold $NODR, so up to {off}% comes off when you start. It never goes below our own cost.</p>
+        ) : (
+          <p className="aside">
+            <a href={places.nodr}>Pay less with $NODR</a>
+          </p>
         )}
-        <button type="submit" className="button" aria-disabled={busy || account.busy !== null}>
-          {account.signedIn
-            ? busy
-              ? "Starting it…"
-              : "Start the machine"
-            : account.address
-              ? "Sign in to start"
-              : "Connect wallet to start"}
-        </button>
+        {has !== null && (
+          <p className="order-has" data-short={short > 0n}>
+            {short
+              ? `You have ${dollars(cents(has, true))}. Your choices here stay while you add the rest.`
+              : `You have ${dollars(cents(has, true))}.`}
+          </p>
+        )}
+        {go}
         <p className="aside">
           {disk
             ? `Files in ${market.disks.path} stay on ${disk.name}. The rest of the machine is wiped when it stops.`
             : `It has ${offer.diskGb} GB of space, wiped when it stops. Download your results first${market.disks.open ? ", or use a kept disk" : ""}.`}
         </p>
         <p className="says" role="status" data-bad="true">
-          {says ?? account.says} {says?.startsWith("This needs") && <a href="/account">Add money</a>}
+          {says ?? account.says} {says?.startsWith("This needs") && <a href={places.balance}>Add money</a>}
         </p>
       </div>
+      {!seen && (
+        <div className="order-bar">
+          <p>
+            <strong>{dollars(cents(held))}</strong>
+            <span>at most, {span(minutes)}</span>
+          </p>
+          {go}
+        </div>
+      )}
     </form>
   );
 }

@@ -62,8 +62,8 @@ const TOOLS: Tool[] = [
   },
   {
     name: "$NODR",
-    href: "/docs/token",
-    go: "What it does here",
+    href: "/app#nodr",
+    go: "See how far you are",
     async read() {
       const [{ token }, offer] = await Promise.all([
         api<{ token: { holder: boolean; average7d: string; holderMin: string } | null }>("perks"),

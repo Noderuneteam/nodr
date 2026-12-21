@@ -17,6 +17,7 @@ description: "The short list of what Noderune stores, and what it doesn’t."
 | Paste a recovery phrase by mistake     | Nothing. Your browser stops it before it is sent                                                                                                                                                                                                                  |
 | Switch between night and dawn          | Your choice, in your own browser                                                                                                                                                                                                                                  |
 | Connect a wallet                       | Nothing on our side until you sign in. Your browser remembers the address. A wallet installed in this browser connects directly. One on your phone connects through WalletConnect, which sees your network address, your public address and which wallet you pick |
+| Open a page that reads the chain       | Nothing on our side. Your browser asks Robinhood Chain’s own server, or PublicNode if that one can’t be reached. Whoever answers sees your network address and the wallet it is about                                                                             |
 
 ## With an account
 

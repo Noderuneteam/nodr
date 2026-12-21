@@ -19,7 +19,7 @@ import {
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { createConfig, createStorage, http, WagmiProvider, type Config } from "wagmi";
+import { createConfig, createStorage, fallback, http, WagmiProvider, type Config } from "wagmi";
 import { robinhood } from "../../../packages/chain/src/chains";
 import { theme } from "./scenes";
 
@@ -70,7 +70,10 @@ const kept = (() => {
 })();
 export const config: Config = createConfig({
   chains: [chain],
-  transports: { [chain.id]: http() },
+  // Some internet providers block the chain's own server. The second one is asked only when the first fails.
+  transports: {
+    [chain.id]: fallback(chain.rpcUrls.default.http.map((url) => http(url, { timeout: 8_000 }))),
+  },
   // Installed wallets announce themselves and are listed first; these are for everyone else.
   connectors: quiet,
   storage: kept,

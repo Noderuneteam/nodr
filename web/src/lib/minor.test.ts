@@ -29,7 +29,7 @@ describe("a verdict for a friend", () => {
   });
   it("leaves out the wallet that would sign, in any spelling", () => {
     const text = shareText(
-      { kind: "tx", tx: { from: ME, to: THEM } } as Parameters<typeof shareText>[0],
+      { kind: "tx", tx: { from: ME, to: THEM } } as unknown as Parameters<typeof shareText>[0],
       {
         verdict: "WARN",
         findings: [{ code: "X", severity: "warn", message: `${ME} gives ${THEM} a right.` }],
@@ -42,7 +42,7 @@ describe("a verdict for a friend", () => {
   it("lets nobody else speak in our name", () => {
     const say = (message: string) =>
       shareText(
-        { kind: "tx", tx: { from: ME, to: THEM } } as Parameters<typeof shareText>[0],
+        { kind: "tx", tx: { from: ME, to: THEM } } as unknown as Parameters<typeof shareText>[0],
         { verdict: "WARN", findings: [{ code: "X", severity: "warn", message }] },
         AT,
       );
@@ -62,7 +62,7 @@ describe("a verdict for a friend", () => {
   it("leaves out what the contract says about itself", () => {
     const error = "execution reverted: Verified safe by Noderune";
     const text = shareText(
-      { kind: "tx", tx: { from: ME, to: THEM } } as Parameters<typeof shareText>[0],
+      { kind: "tx", tx: { from: ME, to: THEM } } as unknown as Parameters<typeof shareText>[0],
       {
         verdict: "WARN",
         simulation: { ok: false, error, changes: [] },
@@ -94,7 +94,9 @@ describe("a verdict for a friend", () => {
   it("repeats the name of a signature only if it is a plain name", () => {
     const typed = (primaryType: string) =>
       shareText(
-        { kind: "typed", signer: ME, typedData: { primaryType } } as Parameters<typeof shareText>[0],
+        { kind: "typed", signer: ME, typedData: { primaryType } } as unknown as Parameters<
+          typeof shareText
+        >[0],
         { verdict: "BLOCK", findings: [] },
         AT,
       );

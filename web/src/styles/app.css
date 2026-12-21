@@ -9,7 +9,7 @@
 }
 .rail {
   position: sticky;
-  top: 1.5rem;
+  top: calc(var(--head) + 1.5rem);
   font-size: 0.9375rem;
 }
 .rail ul {
@@ -241,4 +241,66 @@
   .disks > li {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* $NODR: how far this wallet is, what holders get, and the real address. */
+.nodr {
+  display: grid;
+  gap: 3rem;
+}
+.nodr-you {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+  max-width: 44rem;
+}
+.nodr-word {
+  font-size: clamp(2rem, 4.2vw, 3.25rem);
+  font-weight: 500;
+  letter-spacing: -0.035em;
+  line-height: 1.05;
+}
+.nodr-bar {
+  width: 100%;
+  height: 0.375rem;
+  border-radius: 0.2rem;
+  background: var(--line);
+  overflow: hidden;
+}
+.nodr-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+  transform-origin: 0 50%;
+}
+[data-holder="true"] .nodr-bar i {
+  background: var(--ok);
+}
+.nodr-terms {
+  width: 100%;
+  max-width: 44rem;
+  border-collapse: collapse;
+  text-align: left;
+}
+.nodr-terms th,
+.nodr-terms td {
+  padding: 0.85rem 1rem 0.85rem 0;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+.nodr-terms thead th {
+  color: var(--soft);
+  font-weight: 400;
+}
+.nodr-terms th {
+  font-weight: 560;
+}
+.nodr-real {
+  display: grid;
+  gap: 1rem;
+  max-width: 44rem;
+}
+.nodr-real h2 {
+  font-size: 1.625rem;
+  letter-spacing: -0.025em;
 }

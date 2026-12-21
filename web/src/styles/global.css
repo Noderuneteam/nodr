@@ -3127,6 +3127,10 @@ mark {
   font-size: 1.25rem;
   letter-spacing: -0.02em;
 }
+.past li .again {
+  grid-column: 2;
+  font-size: 0.9375rem;
+}
 .past {
   margin-top: 2rem;
 }

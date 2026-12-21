@@ -24,8 +24,18 @@ const VERSIONS: Version[] = [
     id: "v0.5.1",
     day: "2026-12-21",
     date: "21 December 2026",
-    about: "Three small things that save you time.",
+    about: "A smoother way to use Noderune, and more to do with your $NODR.",
     changes: [
+      {
+        name: "$NODR has its own place in the app",
+        href: "/app#nodr",
+        text: "See how close your wallet is to the holder price, what you hold now and what is missing. Copy the real address or add the token to your wallet from there.",
+      },
+      {
+        name: "Renting takes fewer steps",
+        href: "/app#gpus",
+        text: "The price and the start button stay on screen on a phone. You see your balance before you start, how much is missing, and your choices are still there after you add it. Earlier rentals can be started again with one click.",
+      },
       {
         name: "Copy a check for a friend",
         href: "/check",
@@ -45,6 +55,11 @@ const VERSIONS: Version[] = [
     fixed: [
       "The header has three menus instead of nine links, and stays in view while you scroll.",
       "Your wallet’s panel opens where you can see it, however far down you are.",
+      "While a machine starts, the page says what comes next and where the button to open it appears.",
+      "The price of a rental and the app’s menu no longer slide behind the header.",
+      "A copied check carries no links, and nothing that the contract or site says about itself.",
+      "The header fits on phones as narrow as 320 pixels.",
+      "If your internet provider blocks Robinhood Chain’s own server, the site asks a second one.",
     ],
   },
   {

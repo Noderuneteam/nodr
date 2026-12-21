@@ -42,8 +42,16 @@ export interface AccountState {
   busy: "open" | "sign" | "check" | null;
   /** Why the last try to sign in failed. */
   says: string | null;
+  /** What can be spent, once it is known. */
+  balanceUsd: string | null;
 }
-export const SIGNED_OUT: AccountState = { address: null, signedIn: false, busy: null, says: null };
+export const SIGNED_OUT: AccountState = {
+  address: null,
+  signedIn: false,
+  busy: null,
+  says: null,
+  balanceUsd: null,
+};
 
 // One state for the header and every tool on the page.
 let state = SIGNED_OUT;
@@ -105,7 +113,7 @@ export function startAccount(): void {
   let money: string | null = null;
 
   const draw = () => {
-    const now: AccountState = { address, signedIn, busy, says };
+    const now: AccountState = { address, signedIn, busy, says, balanceUsd: signedIn ? money : null };
     if (Object.entries(now).some(([k, v]) => state[k as keyof AccountState] !== v)) {
       state = now;
       listeners.forEach((f) => f());

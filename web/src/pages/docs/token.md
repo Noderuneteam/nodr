@@ -40,7 +40,7 @@ You count as a holder when your wallet held **1,000,000 NODR on average over the
 
 1. [Sign in](/docs/pay) with the wallet that holds your $NODR. We only look at wallets that are signed in.
 2. Leave the tokens where they are. You never send, lock or approve anything for this.
-3. Your [account page](/account) shows how far you are.
+3. [$NODR in the app](/app#nodr) shows your average, what you hold now and what is still missing.
 
 We may change these numbers. This page always shows the current ones.
 

@@ -87,6 +87,14 @@ export function PastRentals({ rentals: { jobs, market } }: { rentals: Rentals })
               {nameOf(market, j)}. {WHY[j.stopReason ?? ""] ?? "It ended"}.
             </p>
             <strong>{dollars(cents(micro(j.chargedUsd ?? "0")))}</strong>
+            {market?.images.some((i) => i.id === j.imageId) && (
+              <a
+                className="again"
+                href={`/app#${market.images.find((i) => i.id === j.imageId)!.kind === "gpu" ? "gpus" : "boxes"}/${j.imageId}`}
+              >
+                Rent {market.images.find((i) => i.id === j.imageId)!.label} again
+              </a>
+            )}
           </li>
         ))}
       </ul>
