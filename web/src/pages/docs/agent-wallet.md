@@ -15,9 +15,9 @@ An agent wallet is a contract on Robinhood Chain that belongs to you. A program,
    node wallet-1.mjs address
    ```
 
-   On a [machine from us](/agents) that comes with the tool, just type `wallet address`.
+   On a [machine from us](/machines) that comes with the tool, just type `wallet address`.
 
-2. Open [Agents](/agents), sign in and make the wallet. Your own wallet asks you to confirm one transaction.
+2. Open [Agents](/agents#agent-wallet), sign in and make the wallet. Your own wallet asks you to confirm one transaction.
 3. Put in the agent’s address, how long it may pay, and the most it may spend per payment and per day. Send it a little ETH for network fees in the same step.
 4. Put money in. USDG and ETH both work.
 5. Back on the machine, run the line the page shows you:

@@ -3,6 +3,19 @@ import AgentWallet from "../components/AgentWallet";
 import Seat from "../components/Seat";
 import Tool from "../layouts/Tool.astro";
 
+const rental = [
+  ["Run train.py on the cheapest GPU with 24 GB, then stop it.", "in"],
+  ["gpu_rent rtx-a5000, run-script, 60 minutes", "in"],
+  ['"status": "queued"', "out"],
+  ["gpu_status", "in"],
+  ['"status": "running"', "out"],
+  ["… sends train.py, runs it, saves the results", "out"],
+  ["gpu_stop", "in"],
+  ['"status": "stopping"', "out"],
+  ["gpu_rent h100-80gb, run-script, 600 minutes", "in"],
+  ["This is more than the key may still spend today.", "out"],
+];
+
 const shell = [
   ["$ wallet status", "in"],
   ['"leftToday": "7.5"', "out"],
@@ -16,15 +29,56 @@ const shell = [
 <Tool
   share="agents"
   title="Agents: Noderune"
-  description="A wallet on Robinhood Chain that your AI agent can pay from, up to the limits you set. Every payment is checked first, and only you can take the money out."
-  heading="Give your agent an allowance, not your wallet."
-  lead="An agent wallet is a contract you own. Your agent can pay from it up to the limits you set, and every payment is checked before it goes out."
+  description="Let your AI agent rent a GPU by itself and pay on Robinhood Chain, up to the limits you set. Works with Claude Code, Codex and your own code."
+  heading="Your agent rents the GPU. You set the limit."
+  lead="Give it a key that may rent machines, a wallet it may pay from, or both. It works by itself and can’t spend more than you allow."
   plate="rosette"
   inks="agents"
-  guide={{ href: "/docs/agent-wallet", label: "How to set one up, step by step" }}
+  guide={{ href: "/docs/gpu-api", label: "The guide, with examples" }}
 >
-  <section id="try" class="stack">
-    <h2>Set it up</h2>
+  <section class="split" id="try">
+    <div>
+      <h2>Let it rent a GPU</h2>
+      <p>
+        <a class="more" href="/app#keys">
+          Make a key
+        </a>{" "}
+        with a limit per day and tick <strong>It may also rent machines</strong>. Then connect Claude Code
+        with one line, with your key at the end:
+      </p>
+      <code class="codebox" translate="no">
+        claude mcp add --transport http noderune-gpu https://noderune.com/api/gpu/mcp --header "Authorization:
+        Bearer ndr_…"
+      </code>
+      <p>
+        Now ask for the work. The agent picks a machine, starts it, runs your job and stops it. Only the
+        minutes used are charged, from <a href="/docs/pay">your balance</a>.
+      </p>
+      <p>
+        The key sees and stops only the machines it rented. It can’t withdraw money or make other keys, and
+        you can switch it off at any time.
+      </p>
+      <p>
+        <a class="more" href="/docs/gpu-api#let-an-agent-do-it">
+          Codex, plain HTTP and running a script
+        </a>
+      </p>
+    </div>
+    <div class="shell waits" aria-label="Example of an agent renting a machine">
+      {rental.map(([line, kind], i) => (
+        <p class={kind} style={`--row:${i}`}>
+          {line}
+        </p>
+      ))}
+    </div>
+  </section>
+
+  <section id="agent-wallet" class="stack">
+    <h2>Give it a wallet, not yours</h2>
+    <p class="wide">
+      An agent wallet is a contract you own. Your agent can pay from it up to the limits you set, and every
+      payment is checked before it goes out.
+    </p>
     <AgentWallet client:load />
   </section>
 
@@ -32,7 +86,7 @@ const shell = [
 
   <section class="split" id="machine">
     <div>
-      <h2>Use it on any machine</h2>
+      <h2>Use the wallet on any machine</h2>
       <p>
         The tool is one file and needs Node 22 or newer. It makes the agent’s own key on that machine, and the
         key stays there.
@@ -64,7 +118,7 @@ const shell = [
   </section>
 
   <section class="how">
-    <h2>What stands between the agent and your money</h2>
+    <h2>What stands between the agent and the money in the wallet</h2>
     <ol class="waits">
       <li>
         <strong>The contract keeps your limits.</strong> Most per payment, most per day, and an end date. No
@@ -89,22 +143,45 @@ const shell = [
     <h2>Know this before you put money in</h2>
     <div>
       <p>
-        <strong>Nobody outside has audited the contract yet.</strong> The code and its tests are public. Put
-        in only what you could stand to lose.
+        <strong>Nobody outside has audited the wallet’s contract yet.</strong> The code and its tests are
+        public. Put in only what you could stand to lose.
       </p>
       <p>
-        <strong>An agent can still pay the wrong person.</strong> If a web page talks it into paying an
-        address nobody has reported, the check won’t know. Your limits are what caps the damage.
+        <strong>An agent can be talked into things.</strong> A web page it reads can make it rent a machine
+        you don’t need, or pay an address nobody has reported yet. Your limits are what caps the damage.
       </p>
       <p>
-        <strong>It pays, and nothing else.</strong> The agent chooses a token, an amount and who gets it. It
-        cannot approve spending or start a trade.
+        <strong>The key and the wallet are separate.</strong> Machines are paid from your Noderune balance,
+        not from the agent wallet. An account can have one machine at a time.
+      </p>
+      <p>
+        <strong>The wallet pays, and nothing else.</strong> The agent chooses a token, an amount and who gets
+        it. It cannot approve spending or start a trade.
       </p>
       <p>
         <strong>If our check is down, the agent can’t pay.</strong> You still can.{" "}
         <a class="more" href="/docs/agent-wallet#what-can-go-wrong">
           What can go wrong, in detail
         </a>
+      </p>
+    </div>
+  </section>
+
+  <section class="plain">
+    <h2>For agents that read this themselves</h2>
+    <div>
+      <p>
+        <a class="more" href="/llms.txt">
+          llms.txt
+        </a>{" "}
+        says in one short file what an agent can do here and what it needs from you.
+      </p>
+      <p>
+        <a class="more" href="/openapi.json">
+          openapi.json
+        </a>{" "}
+        describes every call for renting machines and asking the private AI, for tools that build a client
+        from it.
       </p>
     </div>
   </section>

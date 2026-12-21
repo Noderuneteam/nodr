@@ -30,7 +30,7 @@ export const MENUS: {
     links: [
       { href: "/machines", name: "Machines", about: "Rent a GPU or a small computer" },
       { href: "/ai", name: "Private AI", about: "Ask here, or use it in your own tools" },
-      { href: "/agents", name: "Agents", about: "A wallet with limits for your agent" },
+      { href: "/agents", name: "Agents", about: "Let your agent rent a GPU and pay" },
       { href: "/docs/task-board", name: "Task board", about: "Work for a coding agent while you’re away" },
     ],
   },

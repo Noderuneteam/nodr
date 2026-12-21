@@ -57,6 +57,8 @@ curl -s -H "$AUTH" -X POST $BASE/rentals/ID/stop
 
 A running rental answers with `ssh`, `url` or both. The `url` opens the program, and whoever has it can use the machine, so treat it like a password.
 
+Every call and field is also described in [openapi.json](/openapi.json), for tools that build a client from it. An agent that only knows our address finds the short version in [llms.txt](/llms.txt).
+
 ## Run your own script
 
 The program `run-script` takes a Python file and what it needs, and gives back what it wrote to the folder `results`. PyTorch is installed. This does it without SSH, once the rental has a `url`:

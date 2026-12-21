@@ -19,6 +19,8 @@ These answer plain `GET` requests with JSON. Limits are per network address.
 | `/api/v1/compute/offers`                       | Machines, system images and live rates                                                         | 60         |
 | `/api/gpu/v1/machines`                         | The same list for programs. [Renting with a key](/docs/gpu-api)                                | 300        |
 
+Calls that need a key, for renting machines and asking the AI, are described in [openapi.json](/openapi.json). For agents there is [llms.txt](/llms.txt).
+
 ## Checks
 
 For now, checks are only accepted from this site. If you call them from elsewhere, you get `403 forbidden_origin`. This is their shape:
