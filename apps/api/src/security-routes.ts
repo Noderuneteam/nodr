@@ -83,6 +83,53 @@ export function jsonSafe(v: unknown): unknown {
   return v;
 }
 
+/** The request has the right form, but there is nothing in it that can be checked. */
+export class InvalidCheckError extends Error {
+  constructor(
+    readonly code: "invalid_typed_data" | "invalid_domain",
+    readonly reason?: string,
+  ) {
+    super(code);
+  }
+}
+
+/** The four checks. The site, the extension and the API for programs all ask here. */
+export function checksOf(deps: SecurityDeps) {
+  const opts = (cp: Address[] | undefined) => ({
+    counterparties: cp ?? [],
+    delegateAllowlist: deps.delegateAllowlist,
+  });
+  return {
+    async tx(request: unknown) {
+      const b = txBody.parse(request);
+      return checkTransaction(deps, txOf(b), opts(b.counterparties));
+    },
+    async typedData(request: unknown) {
+      const b = typedBody.parse(request);
+      try {
+        return await checkTypedData(
+          deps,
+          { signer: b.signer, typedData: b.typedData as TypedDataInput },
+          opts(b.counterparties),
+        );
+      } catch (err) {
+        if (err instanceof TypedDataError)
+          throw new InvalidCheckError("invalid_typed_data", err.message.slice(0, 200));
+        throw err;
+      }
+    },
+    async address(request: unknown) {
+      const b = addressBody.parse(request);
+      return checkAddress(deps, { address: b.address }, opts(b.counterparties));
+    },
+    async domain(request: unknown) {
+      const host = normalizeDomain(domainBody.parse(request).url);
+      if (!host) throw new InvalidCheckError("invalid_domain");
+      return checkDomainHost(deps, host);
+    },
+  };
+}
+
 /**
  * "Check before you sign". Open to anyone (no session), rate-limited per IP: these calls
  * cost RPC reads. Every verdict comes from deterministic rules; when a check cannot run,
@@ -96,39 +143,26 @@ export function registerSecurityRoutes(
 ): void {
   const noteToken = deps?.tokenSymbol ? checkedTokens(db, deps.tokenSymbol) : undefined;
   const unavailable = (c: AppContext) => c.json({ error: "security_unavailable" }, 503);
-  const opts = (cp: Address[] | undefined) => ({
-    counterparties: cp ?? [],
-    delegateAllowlist: deps?.delegateAllowlist ?? [],
-  });
+  const checks = deps && checksOf(deps);
 
   app.post("/api/v1/check/tx", kit.limitIp("check-tx", 30), async (c) => {
-    if (!deps) return unavailable(c);
-    const b = txBody.parse(await readJson(c));
-    const result = await checkTransaction(deps, txOf(b), opts(b.counterparties));
-    return c.json(jsonSafe(result) as object);
+    if (!checks) return unavailable(c);
+    return c.json(jsonSafe(await checks.tx(await readJson(c))) as object);
   });
 
   app.post("/api/v1/check/typed-data", kit.limitIp("check-typed", 60), async (c) => {
-    if (!deps) return unavailable(c);
-    const b = typedBody.parse(await readJson(c));
+    if (!checks) return unavailable(c);
     try {
-      const result = await checkTypedData(
-        deps,
-        { signer: b.signer, typedData: b.typedData as TypedDataInput },
-        opts(b.counterparties),
-      );
-      return c.json(jsonSafe(result) as object);
+      return c.json(jsonSafe(await checks.typedData(await readJson(c))) as object);
     } catch (err) {
-      if (err instanceof TypedDataError)
-        return c.json({ error: "invalid_typed_data", reason: err.message.slice(0, 200) }, 400);
+      if (err instanceof InvalidCheckError) return c.json({ error: err.code, reason: err.reason }, 400);
       throw err;
     }
   });
 
   app.post("/api/v1/check/address", kit.limitIp("check-address", 60), async (c) => {
-    if (!deps) return unavailable(c);
-    const b = addressBody.parse(await readJson(c));
-    const result = await checkAddress(deps, { address: b.address }, opts(b.counterparties));
+    if (!checks) return unavailable(c);
+    const result = await checks.address(await readJson(c));
     // Not waited for: the answer never depends on the public list, not even on whether it can be written.
     if (result.info?.kind === "contract") noteToken?.(kit.clientIp(c), result.info.address).catch(() => {});
     return c.json(jsonSafe(result) as object);
@@ -148,11 +182,13 @@ export function registerSecurityRoutes(
   });
 
   app.post("/api/v1/check/domain", kit.limitIp("check-domain", 60), async (c) => {
-    if (!deps) return unavailable(c);
-    const b = domainBody.parse(await readJson(c));
-    const host = normalizeDomain(b.url);
-    if (!host) return c.json({ error: "invalid_domain" }, 400);
-    return c.json(jsonSafe(await checkDomainHost(deps, host)) as object);
+    if (!checks) return unavailable(c);
+    try {
+      return c.json(jsonSafe(await checks.domain(await readJson(c))) as object);
+    } catch (err) {
+      if (err instanceof InvalidCheckError) return c.json({ error: err.code }, 400);
+      throw err;
+    }
   });
 
   app.get("/api/v1/threats/known", kit.limitIp("threats-known", 120), (c) => {

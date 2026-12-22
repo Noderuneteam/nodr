@@ -78,8 +78,8 @@ Then start one of these and sign in with your own account or key:
 );
 
 /** Lets an agent pay from its owner's agent wallet. A file of this site, like the task board. */
-export const WALLET_URL = "https://noderune.com/machine/wallet-1.mjs";
-export const WALLET_HASH = "dff5121650b13ddd15bedde4bfe3c17507922c0730d67d130baa2745c53be51e";
+export const WALLET_URL = "https://noderune.com/machine/wallet-2.mjs";
+export const WALLET_HASH = "c8c758af4da727859662b28b948e0a8a0edd9baf8014b466eb350081af25a62a";
 
 export const AGENT_WALLET = setup(
   `export HOME=/root

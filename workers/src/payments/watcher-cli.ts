@@ -23,6 +23,7 @@ async function main(): Promise<void> {
     usdg: config.USDG_ADDRESS,
     weth: config.WETH_ADDRESS,
     pool: config.PRICE_POOL_ADDRESS,
+    agentWalletFactory: config.AGENT_WALLET_FACTORY,
     confirmations: config.WATCHER_CONFIRMATIONS,
     finality: config.WATCHER_FINALITY,
   });

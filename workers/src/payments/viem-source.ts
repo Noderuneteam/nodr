@@ -1,5 +1,11 @@
 import { decodeEventLog, isAddressEqual, toHex, type Address, type Hex, type PublicClient } from "viem";
-import { erc20TransferEvent, getEthPriceMicro, paymentReceiverAbi } from "@noderune/chain";
+import {
+  agentWalletAbi,
+  agentWalletFactoryAbi,
+  erc20TransferEvent,
+  getEthPriceMicro,
+  paymentReceiverAbi,
+} from "@noderune/chain";
 import { settledBlock } from "../chain.js";
 import type { PaymentLog, PaymentSource } from "./watcher.js";
 
@@ -18,6 +24,8 @@ export interface ViemSourceOptions {
   usdg: Address;
   weth: Address;
   pool: Address;
+  /** Makes the agent wallets. Without it every payment counts for the address that paid. */
+  agentWalletFactory?: Address | undefined;
   confirmations: number;
   /**
    * "safe": only blocks whose batch is posted to the parent chain, so a sequencer
@@ -42,6 +50,8 @@ export function createViemPaymentSource(o: ViemSourceOptions): PaymentSource {
   if (o.clients.length === 0) throw new Error("At least one RPC client is required");
   let index = 0;
   const client = () => o.clients[index % o.clients.length]!;
+  // The owner of a wallet never changes. A "no" is not kept: the wallet may be made later.
+  const owners = new Map<string, Address>();
 
   return {
     rotate() {
@@ -49,6 +59,23 @@ export function createViemPaymentSource(o: ViemSourceOptions): PaymentSource {
     },
 
     getTargetBlock: () => settledBlock(client(), o),
+
+    async agentWalletOwner(address) {
+      if (!o.agentWalletFactory) return null;
+      const known = owners.get(address.toLowerCase());
+      if (known) return known;
+      const c = client();
+      const ours = await c.readContract({
+        address: o.agentWalletFactory,
+        abi: agentWalletFactoryAbi,
+        functionName: "isWallet",
+        args: [address],
+      });
+      if (!ours) return null;
+      const owner = await c.readContract({ address, abi: agentWalletAbi, functionName: "owner" });
+      owners.set(address.toLowerCase(), owner);
+      return owner;
+    },
 
     async getPaymentLogs(fromBlock, toBlock) {
       const c = client();

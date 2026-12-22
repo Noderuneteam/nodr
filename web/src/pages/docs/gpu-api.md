@@ -10,7 +10,8 @@ A program can rent the same machines you can, with an API key instead of a sign-
 
 1. [Sign in and add funds](/docs/pay).
 2. Open [Keys](/app#keys) in the app, give the key a name and a limit per day, and tick **It may also rent machines**.
-3. Copy the key. We show it once.
+3. If its machines need your files, also tick **It may also use my kept disks**. They can then read, change and delete what is on them.
+4. Copy the key. We show it once.
 
 The limit covers everything the key does in a day, answers of the AI and rentals together. While a machine runs, the price of its whole time counts. Afterwards only what was used does.
 
@@ -31,7 +32,7 @@ url = "https://noderune.com/api/gpu/mcp"
 bearer_token_env_var = "NODERUNE_KEY"
 ```
 
-The agent gets four tools: `gpu_list`, `gpu_rent`, `gpu_status` and `gpu_stop`. Then ask for what you need, for example: “Run train.py on the cheapest GPU with 24 GB, bring the results here and stop the machine.”
+The agent gets six tools: `gpu_list`, `gpu_rent`, `gpu_status`, `gpu_extend`, `gpu_disks` and `gpu_stop`. Then ask for what you need, for example: “Run train.py on the cheapest GPU with 24 GB, bring the results here and stop the machine.”
 
 ## Or call it yourself
 
@@ -44,16 +45,20 @@ curl -s -H "$AUTH" $BASE/rentals \
   -H 'content-type: application/json' \
   -d '{"machine":"rtx-4090","program":"run-script","minutes":60,"stopWhenIdleMinutes":15}'
 curl -s -H "$AUTH" $BASE/rentals/ID           # how it is doing
+curl -s -H "$AUTH" $BASE/rentals/ID/extend \
+  -H 'content-type: application/json' -d '{"minutes":30}'
+curl -s -H "$AUTH" $BASE/disks                # the kept disks it may use
 curl -s -H "$AUTH" -X POST $BASE/rentals/ID/stop
 ```
 
-| Field                 | What it is                                                                                 |
-| --------------------- | ------------------------------------------------------------------------------------------ |
-| `machine`             | An id from the list of machines                                                            |
-| `program`             | An id from the list of programs                                                            |
-| `minutes`             | How long at most. The price of this time is set aside                                      |
-| `sshPublicKey`        | To log in over SSH. Needed for programs that don’t open in the browser                     |
-| `stopWhenIdleMinutes` | Stops a GPU that did nothing for this long, from 10 minutes. Leave it out to keep it going |
+| Field                 | What it is                                                                                                         |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `machine`             | An id from the list of machines                                                                                    |
+| `program`             | An id from the list of programs                                                                                    |
+| `minutes`             | How long at most. The price of this time is set aside                                                              |
+| `sshPublicKey`        | To log in over SSH. Needed for programs that don’t open in the browser                                             |
+| `stopWhenIdleMinutes` | Stops a GPU that did nothing for this long, from 10 minutes. Leave it out to keep it going                         |
+| `disk`                | The id of a [kept disk](/docs/machines#keep-your-files). It opens at `/workspace` and stays when the machine stops |
 
 A running rental answers with `ssh`, `url` or both. The `url` opens the program, and whoever has it can use the machine, so treat it like a password.
 
@@ -81,13 +86,13 @@ One upload can be up to 32 MB. For a larger file, send pieces one after another,
 
 ## What a key can’t do
 
-A key sees and stops the rentals it made itself. It can’t lengthen a rental, touch [kept disks](/docs/machines#keep-your-files), withdraw money, see your account or make other keys.
+A key sees, lengthens and stops the rentals it made itself. Time it adds counts for the day it adds it on. It uses [kept disks](/docs/machines#keep-your-files) only if you allowed that, and it can’t buy, rename or delete one. It can’t withdraw money, see your account or make other keys.
 
 Whoever has the key can spend its limit every day until you [switch it off](/app#keys). A machine it rented keeps running then. Stop it on the [machines page](/app#machine).
 
 An agent can also be talked into renting by a page it reads. Keep the limit close to what the job costs, and leave the question before each tool on in Claude Code and Codex.
 
-The rental is paid from your Noderune balance, not from an [agent wallet](/docs/agent-wallet). Those two are separate.
+The rental is paid from your Noderune balance. An agent with an [agent wallet](/docs/agent-wallet#top-up-your-balance) can top that balance up by itself, within the limits of the wallet.
 
 ## When it says no
 
@@ -100,4 +105,7 @@ The rental is paid from your Noderune balance, not from an [agent wallet](/docs/
 | `capacity_limit`                  | Too much is rented from us at once. Try less time, or later       |
 | `open_job_exists`                 | Your account already has a machine. One at a time                 |
 | `machine_too_small`               | The program needs a GPU with more memory                          |
+| `key_may_not_use_disks`           | The key was made without the use of kept disks                    |
+| `disk_in_use`                     | Another of your machines has that disk                            |
+| `too_late`, `max_length`          | Less than a minute is left, or the rental would get too long      |
 | `rate_limited`                    | More than 60 requests or 10 orders in a minute                    |

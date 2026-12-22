@@ -21,6 +21,34 @@ interface Version {
 /** Newest first. Only what visitors can use or notice belongs here. */
 const VERSIONS: Version[] = [
   {
+    id: "v0.5.2",
+    day: "2026-12-23",
+    date: "23 December 2026",
+    about: "Your agent can check, top up and carry on without waiting for you.",
+    changes: [
+      {
+        name: "Agents can check first",
+        href: "/docs/check-api",
+        text: "Your agent or program can check a transaction, a signature, an address or a link with an API key, and gets ALLOW, WARN or BLOCK with the reasons. It is free, and we store nothing about what was checked.",
+      },
+      {
+        name: "Agents can top up your balance",
+        href: "/docs/agent-wallet#top-up-your-balance",
+        text: "When the balance for machines runs low, your agent fills it from its own wallet, within the limits you set there. The money lands in your balance, and only you can take it out again.",
+      },
+      {
+        name: "Agents can add time and use your disks",
+        href: "/docs/gpu-api",
+        text: "A key can lengthen a rental it made, so a long job doesn’t get cut off. If you allow it, the key can also use a kept disk, and the files are still there for the next machine.",
+      },
+      {
+        name: "More facts about $NODR",
+        href: "/docs/token",
+        text: "What the launch wallet did, the fee on trades, where the liquidity is, and the address of a copy to stay away from.",
+      },
+    ],
+  },
+  {
     id: "v0.5.1",
     day: "2026-12-21",
     date: "21 December 2026",

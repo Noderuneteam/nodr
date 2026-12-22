@@ -22,6 +22,7 @@ import { registerImmunityRoutes } from "./immunity-routes.js";
 import { registerPaymentRoutes } from "./payment-routes.js";
 import { registerPrivacyRoutes, type PrivacyDeps } from "./privacy-routes.js";
 import { RateLimiter } from "./rate-limit.js";
+import { registerCheckApiRoutes } from "./check-api-routes.js";
 import { registerSecurityRoutes, type SecurityDeps } from "./security-routes.js";
 import { perksFor, registerTokenRoutes } from "./token-routes.js";
 import { registerWithdrawalRoutes } from "./withdrawal-routes.js";
@@ -86,13 +87,13 @@ function guardAll(app: App, { config, log }: ApiDeps): void {
   const conversation = upTo(1024 * 1024);
   app.use("/api/*", (c, next) => {
     if (c.req.path.startsWith(`${AI_API_PATH}/`)) return conversation(c, next);
-    return (/^\/api\/v1\/(check|ai)\//.test(c.req.path) ? large : small)(c, next);
+    return (/^\/api\/(v1\/(check|ai)|check)\//.test(c.req.path) ? large : small)(c, next);
   });
 
   // Cookie sign-in needs CSRF protection: requests that change something must come from our own pages.
-  // The AI and GPU APIs are for programs: they take a key, never the cookie, so there is nothing to protect.
+  // The AI, GPU and check APIs are for programs: they take a key, never the cookie, so there is nothing to protect.
   app.use("/api/*", async (c, next) => {
-    if (c.req.path.startsWith(`${AI_API_PATH}/`) || c.req.path.startsWith("/api/gpu/")) return next();
+    if ([`${AI_API_PATH}/`, "/api/gpu/", "/api/check/"].some((p) => c.req.path.startsWith(p))) return next();
     // Also for programs. It reads no cookie, and its answer is of use to one agent only.
     if (c.req.path === AGENT_PAYMENT_PATH) return next();
     const from = c.req.header("origin") ?? "";
@@ -167,6 +168,7 @@ export function createApp(deps: ApiDeps): App {
     autoMicro: config.withdrawAutoMicro,
   });
   registerSecurityRoutes(app, kit, db, deps.security);
+  registerCheckApiRoutes(app, kit, db, deps.security);
   registerAgentWalletRoutes(app, kit, deps.security, deps.guard, { chainId, now });
   registerAiRoutes(app, kit, deps.security, deps.ai, async (accountId) =>
     takeDaily(db, accountId, "ai", (await perksFor(db, perks, accountId)).aiPerDay),

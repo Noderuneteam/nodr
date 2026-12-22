@@ -29,6 +29,7 @@ description: "The short list of what Noderune stores, and what it doesn’t."
 | Stay signed in                         | How much $NODR your wallet holds, read about once an hour and deleted after 8 days                                                            |
 | Ask the AI                             | We don’t store your question                                                                                                                  |
 | Use the AI API                         | A fingerprint of each key, and for 30 days: which model answered, when, its tokens and its price. Never the question or the answer            |
+| Check with a key                       | A fingerprint of the key and when it was last used. Never what was checked                                                                    |
 | Use the task board                     | Nothing. The list, your code and the results stay on the machine you rent and are deleted with it. Its AI requests count as use of the AI API |
 | Run Footprint                          | Neither the wallets you enter nor the report is saved. The report stays in memory for a short while so you can read it                        |
 | Turn on **Keep it ready** in Footprint | The USDG and WETH transfers of your own wallet, until you switch it off                                                                       |

@@ -5,6 +5,8 @@ import {Test} from "forge-std/Test.sol";
 import {AgentWallet, AgentWalletFactory} from "../src/AgentWallet.sol";
 
 contract Token {
+    event Transfer(address indexed from, address indexed to, uint256 value);
+
     mapping(address => uint256) public balanceOf;
 
     function mint(address to, uint256 amount) external {
@@ -14,6 +16,7 @@ contract Token {
     function transfer(address to, uint256 amount) external virtual returns (bool) {
         balanceOf[msg.sender] -= amount;
         balanceOf[to] += amount;
+        emit Transfer(msg.sender, to, amount);
         return true;
     }
 }

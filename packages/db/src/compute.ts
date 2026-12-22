@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { big, type Db, type Queryable } from "./db.js";
 import { reserveIn, settleIn } from "./ledger.js";
-import { spendFromKey } from "./api-keys.js";
+import { spendFromKey, TODAY } from "./api-keys.js";
 import { claimDisk } from "./disks.js";
 
 export type ComputeProviderName = "mock" | "runpod";
@@ -418,6 +418,8 @@ export async function listComputeJobs(
 export interface ComputeExtension {
   jobId: string;
   accountId: string;
+  /** The key that asks, if it is one. It must have ordered the rental, and pays from its own day. */
+  apiKeyId?: string | undefined;
   extraSeconds: number;
   /** Longest total length allowed. */
   maxTotalSeconds: number;
@@ -438,8 +440,9 @@ export async function extendComputeJob(db: Db, x: ComputeExtension): Promise<Com
   return db.tx(async (q) => {
     await q.query("SELECT pg_advisory_xact_lock(4663001)");
     const { rows } = await q.query<JobRow>(
-      `SELECT ${JOB_COLUMNS} FROM compute_jobs WHERE id = $1 AND account_id = $2 FOR UPDATE`,
-      [x.jobId, x.accountId],
+      `SELECT ${JOB_COLUMNS} FROM compute_jobs
+       WHERE id = $1 AND account_id = $2 AND ($3::uuid IS NULL OR api_key_id = $3) FOR UPDATE`,
+      [x.jobId, x.accountId, x.apiKeyId ?? null],
     );
     const job = rows[0] ? toJob(rows[0]) : null;
     if (!job) return null;
@@ -454,10 +457,23 @@ export async function extendComputeJob(db: Db, x: ComputeExtension): Promise<Com
     if (BigInt(committed.rows[0]!.total) + x.extraWorstCostMicro(job.costPerHourMicro) > x.capitalMicro)
       throw new ComputeLimitError("capital");
 
+    const amount = x.reserveFor(total, job.pricePerHourMicro);
+    if (x.apiKeyId) {
+      const extra = amount - x.reserveFor(job.maxSeconds, job.pricePerHourMicro);
+      await spendFromKey(q, { keyId: x.apiKeyId, accountId: x.accountId, amountMicro: extra });
+      // A rental made today already counts with its whole hold. This is read for later days only.
+      await q.query(
+        `UPDATE compute_jobs SET key_extra_day = ${TODAY},
+           key_extra_micro = $2::bigint + CASE WHEN key_extra_day = ${TODAY} THEN key_extra_micro ELSE 0 END
+         WHERE id = $1 AND created_at < ${TODAY}`,
+        [job.id, big(extra)],
+      );
+    }
+
     await settleIn(q, job.reservationId, 0n);
     const reservationId = await reserveIn(q, {
       accountId: x.accountId,
-      amount: x.reserveFor(total, job.pricePerHourMicro),
+      amount,
       purpose: "gpu",
       key: `compute:${job.id}:${total}`,
     });

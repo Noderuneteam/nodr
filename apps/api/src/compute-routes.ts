@@ -156,6 +156,8 @@ export interface Renter {
   accountId: string;
   address: string;
   keyId?: string;
+  /** Asked of keys only: the owner decides whether a key may open their files. */
+  canUseDisks?: boolean;
 }
 
 /** What other groups of routes need to rent machines by the same rules. */
@@ -170,6 +172,7 @@ export interface RentalDesk {
       memoryGb: number;
       pricePerHourUsd: string;
       availability: string;
+      availabilityWithDisk: string;
     }[];
     programs: {
       id: string;
@@ -184,6 +187,14 @@ export interface RentalDesk {
   ofKey(accountId: string, keyId: string): Promise<RentalView[]>;
   oneOfKey(accountId: string, keyId: string, id: string): Promise<RentalView | null>;
   stop(accountId: string, id: string): Promise<boolean>;
+  /** With a key, only its own rental, and within its day. Null: there is no such rental. */
+  extend(
+    renter: Renter,
+    id: string,
+    minutes: number,
+  ): Promise<{ job: RentalView } | { refusal: Refusal } | null>;
+  /** Empty for a key that may not use them. */
+  disks(renter: Renter): Promise<ReturnType<typeof diskView>[]>;
 }
 
 /**
@@ -269,6 +280,7 @@ export function registerComputeRoutes(
     );
     if (!offer || !def) return stop(404, "unknown_offer");
     if (offer.availability === "none") return stop(409, "no_capacity");
+    if (req.diskId && s.keyId && !s.canUseDisks) return stop(403, "key_may_not_use_disks");
     if (req.diskId && offer.diskAvailability === "none") return stop(409, "no_capacity_near_disk");
     if (req.idleStopMinutes && def.kind !== "gpu")
       return stop(400, "invalid_request", { fields: ["idleStopMinutes"] });
@@ -461,6 +473,30 @@ export function registerComputeRoutes(
     return c.json(jobView(job));
   });
 
+  async function extend(
+    s: Renter,
+    id: string,
+    minutes: number,
+  ): Promise<{ job: RentalView } | { refusal: Refusal } | null> {
+    const extraSeconds = minutes * 60;
+    try {
+      const job = await extendComputeJob(db, {
+        jobId: id,
+        accountId: s.accountId,
+        apiKeyId: s.keyId,
+        extraSeconds,
+        maxTotalSeconds: cfg.COMPUTE_MAX_TOTAL_MINUTES * 60,
+        reserveFor: reservationFor,
+        extraWorstCostMicro: (cost) => ceilDiv(cost * BigInt(extraSeconds), 3600n),
+        capitalMicro: cfg.capitalMicro,
+        now: now(),
+      });
+      return job && { job: jobView(job) };
+    } catch (err) {
+      return { refusal: whyNot(err) };
+    }
+  }
+
   const extendBody = z.object({ minutes: z.number().int().min(10).max(cfg.COMPUTE_MAX_MINUTES) });
   app.post(
     "/api/v1/compute/jobs/:id/extend",
@@ -476,23 +512,10 @@ export function registerComputeRoutes(
           { error: "invalid_request", fields: parsed.error.issues.map((i) => i.path.join(".")) },
           400,
         );
-      const extraSeconds = parsed.data.minutes * 60;
-      try {
-        const job = await extendComputeJob(db, {
-          jobId: id,
-          accountId: c.get("session").accountId,
-          extraSeconds,
-          maxTotalSeconds: cfg.COMPUTE_MAX_TOTAL_MINUTES * 60,
-          reserveFor: reservationFor,
-          extraWorstCostMicro: (cost) => ceilDiv(cost * BigInt(extraSeconds), 3600n),
-          capitalMicro: cfg.capitalMicro,
-          now: now(),
-        });
-        if (!job) return c.json({ error: "not_found" }, 404);
-        return c.json(jobView(job));
-      } catch (err) {
-        return refused(c, err);
-      }
+      const { accountId, address } = c.get("session");
+      const done = await extend({ accountId, address }, id, parsed.data.minutes);
+      if (!done) return c.json({ error: "not_found" }, 404);
+      return "job" in done ? c.json(done.job) : c.json(done.refusal.body, done.refusal.status);
     },
   );
 
@@ -539,6 +562,7 @@ export function registerComputeRoutes(
         memoryGb: o.memoryGb,
         pricePerHourUsd: usd6(o.pricePerHourMicro),
         availability: o.availability,
+        availabilityWithDisk: o.diskAvailability,
       })),
       programs: IMAGES.map((i) => ({
         id: i.id,
@@ -555,5 +579,13 @@ export function registerComputeRoutes(
       return job?.accountId === accountId && job.apiKeyId === keyId ? jobView(job) : null;
     },
     stop: (accountId, id) => requestComputeStop(db, id, accountId, now()),
+    extend: async (renter, id, minutes) => {
+      if (!isUuid(id)) return null;
+      const parsed = extendBody.safeParse({ minutes });
+      return parsed.success
+        ? extend(renter, id, parsed.data.minutes)
+        : { refusal: no(400, "invalid_request", { fields: ["minutes"] }) };
+    },
+    disks: async (s) => (s.keyId && !s.canUseDisks ? [] : (await listDisks(db, s.accountId)).map(diskView)),
   };
 }

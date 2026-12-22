@@ -6,14 +6,20 @@ export const MAX_API_KEYS = 10;
 /** Answers one account can wait for at the same time. */
 export const MAX_OPEN_AI_CALLS = 5;
 
-const TODAY = "date_trunc('day', now() AT TIME ZONE 'utc') AT TIME ZONE 'utc'";
-/** What key k used today: answers and rentals, at their price or, while they run, at the most they can cost. */
+/** The start of today, in UTC. A key's day begins there. */
+export const TODAY = "date_trunc('day', now() AT TIME ZONE 'utc') AT TIME ZONE 'utc'";
+/**
+ * What key k used today: answers and rentals, at their price or, while they run, at the most they can cost,
+ * and what it added today to a rental of an earlier day.
+ */
 const USED_TODAY = `(
   (SELECT COALESCE(SUM(COALESCE(charged_micro, held_micro)), 0) FROM ai_calls
    WHERE key_id = k.id AND created_at >= ${TODAY})
   + (SELECT COALESCE(SUM(COALESCE(j.charged_micro, r.amount_micro)), 0)
      FROM compute_jobs j JOIN reservations r ON r.id = j.reservation_id
-     WHERE j.api_key_id = k.id AND j.created_at >= ${TODAY}))`;
+     WHERE j.api_key_id = k.id AND j.created_at >= ${TODAY})
+  + (SELECT COALESCE(SUM(key_extra_micro), 0) FROM compute_jobs
+     WHERE api_key_id = k.id AND created_at < ${TODAY} AND key_extra_day = ${TODAY}))`;
 
 export interface ApiKeyView {
   id: string;
@@ -22,6 +28,8 @@ export interface ApiKeyView {
   dailyLimitMicro: bigint;
   /** May this key rent machines? */
   canRent: boolean;
+  /** May its rentals use the owner's kept disks? */
+  canUseDisks: boolean;
   /** Charged today, plus the most that answers on their way and running rentals can cost. */
   usedTodayMicro: bigint;
   callsToday: number;
@@ -39,6 +47,7 @@ export async function createApiKey(
     hint: string;
     dailyLimitMicro: bigint;
     canRent?: boolean;
+    canUseDisks?: boolean;
   },
 ): Promise<string | null> {
   return db.tx(async (q) => {
@@ -49,9 +58,17 @@ export async function createApiKey(
     );
     if (Number(rows[0]!.n) >= MAX_API_KEYS) return null;
     const made = await q.query<{ id: string }>(
-      `INSERT INTO api_keys (account_id, name, key_hash, hint, daily_limit_micro, can_rent)
-       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [k.accountId, k.name, k.keyHash, k.hint, big(k.dailyLimitMicro), k.canRent ?? false],
+      `INSERT INTO api_keys (account_id, name, key_hash, hint, daily_limit_micro, can_rent, can_use_disks)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [
+        k.accountId,
+        k.name,
+        k.keyHash,
+        k.hint,
+        big(k.dailyLimitMicro),
+        k.canRent ?? false,
+        k.canUseDisks ?? false,
+      ],
     );
     return made.rows[0]!.id;
   });
@@ -64,12 +81,13 @@ export async function listApiKeys(q: Queryable, accountId: string): Promise<ApiK
     hint: string;
     cap: string;
     can_rent: boolean;
+    can_use_disks: boolean;
     used: string;
     calls: string;
     created_at: Date | string;
     last_used_at: Date | string | null;
   }>(
-    `SELECT k.id, k.name, k.hint, k.daily_limit_micro::text AS cap, k.can_rent, k.created_at, k.last_used_at,
+    `SELECT k.id, k.name, k.hint, k.daily_limit_micro::text AS cap, k.can_rent, k.can_use_disks, k.created_at, k.last_used_at,
             ${USED_TODAY}::text AS used,
             (SELECT count(*) FROM ai_calls WHERE key_id = k.id AND created_at >= ${TODAY})::text AS calls
      FROM api_keys k
@@ -83,6 +101,7 @@ export async function listApiKeys(q: Queryable, accountId: string): Promise<ApiK
     hint: r.hint,
     dailyLimitMicro: BigInt(r.cap),
     canRent: r.can_rent,
+    canUseDisks: r.can_use_disks,
     usedTodayMicro: BigInt(r.used),
     callsToday: Number(r.calls),
     createdAt: new Date(r.created_at).toISOString(),
@@ -102,18 +121,38 @@ export async function revokeApiKey(q: Queryable, accountId: string, id: string):
 export async function findApiKey(
   q: Queryable,
   keyHash: string,
-): Promise<{ keyId: string; accountId: string; address: string; canRent: boolean } | null> {
-  const { rows } = await q.query<{ id: string; account_id: string; address: string; can_rent: boolean }>(
-    `SELECT k.id, k.account_id, a.address, k.can_rent FROM api_keys k JOIN accounts a ON a.id = k.account_id
+): Promise<{
+  keyId: string;
+  accountId: string;
+  address: string;
+  canRent: boolean;
+  canUseDisks: boolean;
+} | null> {
+  const { rows } = await q.query<{
+    id: string;
+    account_id: string;
+    address: string;
+    can_rent: boolean;
+    can_use_disks: boolean;
+  }>(
+    `SELECT k.id, k.account_id, a.address, k.can_rent, k.can_use_disks FROM api_keys k JOIN accounts a ON a.id = k.account_id
      WHERE k.key_hash = $1 AND k.revoked_at IS NULL`,
     [keyHash],
   );
   const r = rows[0];
-  return r ? { keyId: r.id, accountId: r.account_id, address: r.address, canRent: r.can_rent } : null;
+  return r
+    ? {
+        keyId: r.id,
+        accountId: r.account_id,
+        address: r.address,
+        canRent: r.can_rent,
+        canUseDisks: r.can_use_disks,
+      }
+    : null;
 }
 
 /**
- * For a rental ordered with a key, inside the transaction that makes it: throws KeyRefusedError when the
+ * For a rental ordered or lengthened with a key, inside the transaction that does it: throws KeyRefusedError when the
  * key is gone, may not rent, or would go over its day. Takes the account lock, so an answer ordered at
  * the same moment cannot use the same money.
  */
@@ -234,4 +273,13 @@ export async function releaseStaleAiCalls(db: Db, olderThanSeconds: number): Pro
 /** The money stays in the ledger; which model answered when is nobody's business after that. */
 export async function pruneAiCalls(q: Queryable): Promise<void> {
   await q.query("DELETE FROM ai_calls WHERE closed_at < now() - interval '30 days'", []);
+}
+
+/** Remember that a key was used for something free. At most one write a minute. */
+export async function noteKeyUse(q: Queryable, keyId: string): Promise<void> {
+  await q.query(
+    `UPDATE api_keys SET last_used_at = now()
+     WHERE id = $1 AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')`,
+    [keyId],
+  );
 }

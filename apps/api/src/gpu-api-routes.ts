@@ -1,16 +1,15 @@
 import { z } from "zod";
-import { findApiKey, type Db } from "@noderune/db";
+import type { Db } from "@noderune/db";
 import type { Refusal, RentalDesk, Renter } from "./compute-routes.js";
-import { readJson, sha256, type App, type AppContext, type RouteKit } from "./http.js";
+import { readJson, type App, type AppContext, type RouteKit } from "./http.js";
+import { keyOf } from "./keys.js";
+import { answer, ApiRefusal, mcpServer, schema, text, whole, type Tool } from "./mcp.js";
 import { RateLimiter } from "./rate-limit.js";
 
 /** For programs: every call carries an API key that may rent, and no cookie is ever read. */
 export const GPU_API_PATH = "/api/gpu/v1";
 /** The same for agents, over the Model Context Protocol. */
 export const GPU_MCP_PATH = "/api/gpu/mcp";
-
-const KEY = /^Bearer (ndr_[A-Za-z0-9_-]{43})$/;
-const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
 /** What to do about a refusal, in words an agent can act on. */
 const WHY: Record<string, string> = {
@@ -32,6 +31,17 @@ const WHY: Record<string, string> = {
   invalid_request: "Something is missing or has the wrong form.",
   rate_limited: "Too many requests. Wait a minute.",
   not_found: "This key has no such rental.",
+  key_may_not_use_disks:
+    "This key may not use kept disks. Its owner can make one that may, at noderune.com/app.",
+  unknown_disk: "There is no such disk. Ask for the list of disks first.",
+  disk_in_use: "Another machine has this disk. Stop that one first.",
+  disk_not_ready: "This disk is still being made. Try again in a minute.",
+  disk_unpaid: "This disk is not paid for any more. Its owner has to top up first.",
+  no_capacity_near_disk:
+    "This machine is sold out where the disk is. Take another one, or go without the disk.",
+  not_running: "Only a machine that runs can get more time.",
+  too_late: "Less than a minute is left, which is too late to add time.",
+  max_length: "That is longer than a rental may last in all.",
 };
 /** Names of the site's own API that read differently here. */
 const RENAMED: Record<string, string> = {
@@ -41,20 +51,23 @@ const RENAMED: Record<string, string> = {
   gpu_too_small: "machine_too_small",
   offerId: "machine",
   imageId: "program",
+  diskId: "disk",
+  idleStopMinutes: "stopWhenIdleMinutes",
 };
 const here = (name: string) => RENAMED[name] ?? name;
 
-class GpuApiError extends Error {
-  readonly body: Refusal["body"] & { message: string };
-  constructor(
-    readonly status: Refusal["status"] | 401 | 429,
-    { error, fields, ...more }: Refusal["body"],
-  ) {
-    const name = here(error);
-    const message = WHY[name] ?? "That did not work.";
-    super(message);
-    this.body = { error: name, message, ...(fields ? { fields: fields.map(here) } : {}), ...more };
-  }
+function refusal(
+  status: Refusal["status"] | 401 | 429,
+  { error, fields, ...more }: Refusal["body"],
+): ApiRefusal {
+  const name = here(error);
+  const message = WHY[name] ?? "That did not work.";
+  return new ApiRefusal(status, {
+    error: name,
+    message,
+    ...(fields ? { fields: fields.map(here) } : {}),
+    ...more,
+  });
 }
 
 const order = z.object({
@@ -63,7 +76,9 @@ const order = z.object({
   minutes: z.number(),
   sshPublicKey: z.string().optional(),
   stopWhenIdleMinutes: z.number().optional(),
+  disk: z.string().optional(),
 });
+const more = z.object({ minutes: z.number() });
 
 const RUN_A_SCRIPT = [
   'Open the machine once and keep its cookie: curl -sc jar -o /dev/null "$URL"   (URL is the link above, BASE is the part before /open/)',
@@ -81,6 +96,7 @@ const view = (j: Job) => ({
   machine: j.offerId,
   program: j.imageId,
   minutes: j.minutes,
+  disk: j.diskId,
   pricePerHourUsd: j.pricePerHourUsd,
   heldUsd: j.reservedUsd,
   chargedUsd: j.chargedUsd,
@@ -93,16 +109,7 @@ const view = (j: Job) => ({
   ...(j.imageId === "run-script" && j.webUrl ? { howToRunAScript: RUN_A_SCRIPT } : {}),
 });
 
-const text = (description: string) => ({ type: "string", description });
-const whole = (description: string) => ({ type: "integer", description });
-const schema = (properties: object, required: string[] = []) => ({
-  type: "object",
-  properties,
-  required,
-  additionalProperties: false,
-});
-
-const TOOLS = [
+const TOOLS: Tool[] = [
   {
     name: "gpu_list",
     description:
@@ -113,7 +120,7 @@ const TOOLS = [
   {
     name: "gpu_rent",
     description:
-      "Rent a machine with a program on it. This spends your user's money: only do it when they asked for work that needs it, and take the shortest time that is enough. The price of the whole time is held, and only the minutes used are charged. Stop the machine with gpu_stop as soon as the work is done and its results are saved, because everything on it is deleted.",
+      "Rent a machine with a program on it. This spends your user's money: only do it when they asked for work that needs it, and take the shortest time that is enough. The price of the whole time is held, and only the minutes used are charged. Stop the machine with gpu_stop as soon as the work is done and its results are saved, because everything on it that is not on a kept disk is deleted.",
     inputSchema: schema(
       {
         machine: text("The id of a machine from gpu_list"),
@@ -121,6 +128,9 @@ const TOOLS = [
         minutes: whole("How long, at least 10"),
         sshPublicKey: text("To log in over SSH. Needed unless the program opens in the browser."),
         stopWhenIdleMinutes: whole("Stop by itself after the GPU did nothing for this long, 10 to 1440"),
+        disk: text(
+          "The id of a kept disk from gpu_disks. Its files are in /workspace and stay when the machine stops. They belong to your user: change or delete only what the work needs.",
+        ),
       },
       ["machine", "program", "minutes"],
     ),
@@ -134,25 +144,30 @@ const TOOLS = [
     annotations: { readOnlyHint: true },
   },
   {
+    name: "gpu_extend",
+    description:
+      "Give a running rental more time. This spends your user's money: the price of the added time is held too. Do it before the time runs out, because everything on the machine is deleted then.",
+    inputSchema: schema(
+      { id: text("The id of a rental"), minutes: whole("How many minutes to add, at least 10") },
+      ["id", "minutes"],
+    ),
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+  },
+  {
+    name: "gpu_disks",
+    description:
+      "The kept disks your user lets this key use. Files on them outlive a rental. One machine at a time can use a disk.",
+    inputSchema: schema({}),
+    annotations: { readOnlyHint: true },
+  },
+  {
     name: "gpu_stop",
     description:
-      "Stop a rental for good. What is on the machine is deleted, and what was held for the unused minutes goes back to the balance.",
+      "Stop a rental for good. What is on the machine is deleted, except for a kept disk, and what was held for the unused minutes goes back to the balance.",
     inputSchema: schema({ id: text("The id of a rental") }, ["id"]),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
   },
 ];
-
-const rpc = z.object({
-  id: z.union([z.string(), z.number()]).optional(),
-  method: z.string(),
-  params: z
-    .object({
-      name: z.string().optional(),
-      arguments: z.record(z.string(), z.unknown()).optional(),
-      protocolVersion: z.string().optional(),
-    })
-    .optional(),
-});
 
 /** Machines for programs and agents, paid from the balance of the key's owner within the key's daily limit. */
 export function registerGpuApiRoutes(app: App, kit: RouteKit, db: Db, desk: RentalDesk): void {
@@ -160,37 +175,60 @@ export function registerGpuApiRoutes(app: App, kit: RouteKit, db: Db, desk: Rent
   const ordersPerKey = new RateLimiter(10, 60_000);
 
   async function renterOf(c: AppContext): Promise<Required<Renter>> {
-    const key = KEY.exec(c.req.header("authorization") ?? "")?.[1];
-    const found = key ? await findApiKey(db, sha256(key)) : null;
-    if (!found) throw new GpuApiError(401, { error: "missing_key" });
-    if (!found.canRent) throw new GpuApiError(403, { error: "key_may_not_rent" });
-    if (!perKey.take(found.keyId)) throw new GpuApiError(429, { error: "rate_limited" });
-    return { accountId: found.accountId, address: found.address, keyId: found.keyId };
+    const found = await keyOf(c, db);
+    if (!found) throw refusal(401, { error: "missing_key" });
+    if (!found.canRent) throw refusal(403, { error: "key_may_not_rent" });
+    if (!perKey.take(found.keyId)) throw refusal(429, { error: "rate_limited" });
+    const { accountId, address, keyId, canUseDisks } = found;
+    return { accountId, address, keyId, canUseDisks };
   }
 
   async function rent(who: Required<Renter>, request: unknown) {
-    if (!ordersPerKey.take(who.keyId)) throw new GpuApiError(429, { error: "rate_limited" });
+    if (!ordersPerKey.take(who.keyId)) throw refusal(429, { error: "rate_limited" });
     const o = order.safeParse(request);
     if (!o.success)
-      throw new GpuApiError(400, {
+      throw refusal(400, {
         error: "invalid_request",
         fields: o.error.issues.map((i) => i.path.join(".")),
       });
-    const { machine, program, minutes, sshPublicKey, stopWhenIdleMinutes } = o.data;
+    const { machine, program, minutes, sshPublicKey, stopWhenIdleMinutes, disk } = o.data;
     const made = await desk.order(who, {
       offerId: machine,
       imageId: program,
       minutes,
       sshPublicKey,
       idleStopMinutes: stopWhenIdleMinutes,
+      diskId: disk,
     });
-    if ("refusal" in made) throw new GpuApiError(made.refusal.status, made.refusal.body);
+    if ("refusal" in made) throw refusal(made.refusal.status, made.refusal.body);
     return view(made.job);
   }
 
+  async function extend(who: Required<Renter>, id: string, request: unknown) {
+    if (!ordersPerKey.take(who.keyId)) throw refusal(429, { error: "rate_limited" });
+    const b = more.safeParse(request);
+    if (!b.success) throw refusal(400, { error: "invalid_request", fields: ["minutes"] });
+    const done = await desk.extend(who, id, b.data.minutes);
+    if (!done) throw refusal(404, { error: "not_found" });
+    if ("refusal" in done) throw refusal(done.refusal.status, done.refusal.body);
+    return view(done.job);
+  }
+
+  const disks = async (who: Required<Renter>) => ({
+    allowed: who.canUseDisks,
+    disks: (await desk.disks(who)).map((d) => ({
+      id: d.id,
+      name: d.name,
+      sizeGb: d.sizeGb,
+      status: d.status,
+      paidUntil: d.paidUntil,
+      inUse: d.jobId !== null,
+    })),
+  });
+
   async function one(who: Required<Renter>, id: string) {
     const job = await desk.oneOfKey(who.accountId, who.keyId, id);
-    if (!job) throw new GpuApiError(404, { error: "not_found" });
+    if (!job) throw refusal(404, { error: "not_found" });
     return view(job);
   }
 
@@ -199,16 +237,6 @@ export function registerGpuApiRoutes(app: App, kit: RouteKit, db: Db, desk: Rent
     const stopping = await desk.stop(who.accountId, id);
     return { id, status: stopping ? "stopping" : job.status };
   }
-
-  const answer =
-    (status: 200 | 201 | 202, work: (c: AppContext) => Promise<object>) => async (c: AppContext) => {
-      try {
-        return c.json(await work(c), status);
-      } catch (err) {
-        if (err instanceof GpuApiError) return c.json(err.body, err.status);
-        throw err;
-      }
-    };
 
   const limit = kit.limitIp("gpu-api", 300);
   /** Open to everyone, like the list on the site. */
@@ -236,12 +264,22 @@ export function registerGpuApiRoutes(app: App, kit: RouteKit, db: Db, desk: Rent
     answer(200, async (c) => one(await renterOf(c), c.req.param("id")!)),
   );
   app.post(
+    `${GPU_API_PATH}/rentals/:id/extend`,
+    limit,
+    answer(200, async (c) => extend(await renterOf(c), c.req.param("id")!, await readJson(c))),
+  );
+  app.get(
+    `${GPU_API_PATH}/disks`,
+    limit,
+    answer(200, async (c) => disks(await renterOf(c))),
+  );
+  app.post(
     `${GPU_API_PATH}/rentals/:id/stop`,
     limit,
     answer(202, async (c) => stop(await renterOf(c), c.req.param("id")!)),
   );
 
-  // ---- Model Context Protocol, one answer per request, nothing kept between them ----
+  // ---- The same for agents ----
 
   async function call(who: Required<Renter>, name: string, args: Record<string, unknown>): Promise<object> {
     const id = typeof args.id === "string" ? args.id : undefined;
@@ -252,51 +290,18 @@ export function registerGpuApiRoutes(app: App, kit: RouteKit, db: Db, desk: Rent
         return rent(who, args);
       case "gpu_status":
         return id ? one(who, id) : { rentals: (await desk.ofKey(who.accountId, who.keyId)).map(view) };
+      case "gpu_disks":
+        return disks(who);
+      case "gpu_extend":
+        if (!id) throw refusal(400, { error: "invalid_request", fields: ["id"] });
+        return extend(who, id, args);
       default:
-        if (!id) throw new GpuApiError(400, { error: "invalid_request", fields: ["id"] });
+        if (!id) throw refusal(400, { error: "invalid_request", fields: ["id"] });
         return stop(who, id);
     }
   }
 
-  app.post(GPU_MCP_PATH, limit, async (c) => {
-    let who: Required<Renter>;
-    try {
-      who = await renterOf(c);
-    } catch (err) {
-      if (!(err instanceof GpuApiError)) throw err;
-      if (err.status === 401) c.header("WWW-Authenticate", "Bearer");
-      return c.json(err.body, err.status);
-    }
-    const parsed = rpc.safeParse(await readJson(c).catch(() => null));
-    if (!parsed.success)
-      return c.json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Not understood." } }, 400);
-    const { id, method, params } = parsed.data;
-    // A message without an id wants no answer.
-    if (id === undefined) return c.body(null, 202);
-    const result = (r: object) => c.json({ jsonrpc: "2.0", id, result: r });
-    const problem = (code: number, message: string) =>
-      c.json({ jsonrpc: "2.0", id, error: { code, message } });
-
-    if (method === "initialize")
-      return result({
-        protocolVersion: PROTOCOLS.find((v) => v === params?.protocolVersion) ?? PROTOCOLS[0],
-        capabilities: { tools: {} },
-        serverInfo: { name: "noderune-gpu", version: "1.0.0" },
-      });
-    if (method === "ping") return result({});
-    if (method === "tools/list") return result({ tools: TOOLS });
-    if (method !== "tools/call") return problem(-32601, "There is no such method here.");
-    const name = params?.name ?? "";
-    if (!TOOLS.some((t) => t.name === name)) return problem(-32602, "There is no such tool here.");
-    const said = (body: object, isError: boolean) =>
-      result({ content: [{ type: "text", text: JSON.stringify(body, null, 2) }], isError });
-    try {
-      return said(await call(who, name, params?.arguments ?? {}), false);
-    } catch (err) {
-      if (err instanceof GpuApiError) return said(err.body, true);
-      throw err;
-    }
-  });
+  app.post(GPU_MCP_PATH, limit, mcpServer({ name: "noderune-gpu", tools: TOOLS, who: renterOf, call }));
   app.on(["GET", "DELETE"], GPU_MCP_PATH, (c) =>
     c.json({ error: "method_not_allowed" }, 405, { Allow: "POST" }),
   );

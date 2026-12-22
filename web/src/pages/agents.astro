@@ -23,6 +23,8 @@ const shell = [
   ['"paid": "2.50"', "out"],
   ["$ wallet pay 40 USDG 0x52…e1", "in"],
   ["Over the owner's limit: at most 5 USDG per payment.", "out"],
+  ["$ wallet topup 2 USDG", "in"],
+  ['"addedToTheBalanceOf": "0x3f…c2"', "out"],
 ];
 ---
 
@@ -31,7 +33,7 @@ const shell = [
   title="Agents: Noderune"
   description="Let your AI agent rent a GPU by itself and pay on Robinhood Chain, up to the limits you set. Works with Claude Code, Codex and your own code."
   heading="Your agent rents the GPU. You set the limit."
-  lead="Give it a key that may rent machines, a wallet it may pay from, or both. It works by itself and can’t spend more than you allow."
+  lead="Give it a key that may rent machines, a wallet it may pay from, or both. It checks before it pays, tops up by itself and can’t spend more than you allow."
   plate="rosette"
   inks="agents"
   guide={{ href: "/docs/gpu-api", label: "The guide, with examples" }}
@@ -73,6 +75,25 @@ const shell = [
     </div>
   </section>
 
+  <section class="split" id="check">
+    <div>
+      <h2>Let it check before it trusts</h2>
+      <p>
+        With the same key your agent can check a transaction, a signature, an address or a link first. It gets
+        ALLOW, WARN or BLOCK with the reasons. Checks are free.
+      </p>
+      <p>
+        <a class="more" href="/docs/check-api">
+          How to connect it
+        </a>
+      </p>
+    </div>
+    <code class="codebox" translate="no">
+      claude mcp add --transport http noderune-check https://noderune.com/api/check/mcp --header
+      "Authorization: Bearer ndr_…"
+    </code>
+  </section>
+
   <section id="agent-wallet" class="stack">
     <h2>Give it a wallet, not yours</h2>
     <p class="wide">
@@ -92,10 +113,10 @@ const shell = [
         key stays there.
       </p>
       <code class="codebox" translate="no">
-        curl -fsSLO https://noderune.com/machine/wallet-1.mjs
+        curl -fsSLO https://noderune.com/machine/wallet-2.mjs
       </code>
       <code class="codebox" translate="no">
-        node wallet-1.mjs address
+        node wallet-2.mjs address
       </code>
       <p>
         Put that address in above. On a machine that came with the tool, the command is just{" "}
@@ -151,8 +172,9 @@ const shell = [
         you don’t need, or pay an address nobody has reported yet. Your limits are what caps the damage.
       </p>
       <p>
-        <strong>The key and the wallet are separate.</strong> Machines are paid from your Noderune balance,
-        not from the agent wallet. An account can have one machine at a time.
+        <strong>Machines are paid from your Noderune balance.</strong> The agent can fill it from its wallet
+        with <code>wallet topup</code>, which takes up to 15 minutes to arrive. An account can have one
+        machine at a time.
       </p>
       <p>
         <strong>The wallet pays, and nothing else.</strong> The agent chooses a token, an amount and who gets
@@ -180,7 +202,7 @@ const shell = [
         <a class="more" href="/openapi.json">
           openapi.json
         </a>{" "}
-        describes every call for renting machines and asking the private AI, for tools that build a client
+        describes every call for renting machines, checks and the private AI, for tools that build a client
         from it.
       </p>
     </div>

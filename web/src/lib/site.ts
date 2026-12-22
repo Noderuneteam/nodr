@@ -67,6 +67,7 @@ export const DOCS: Doc[] = [
   { href: "/docs/machines", title: "Rent a machine", group: "Tools" },
   { href: "/docs/task-board", title: "Give an agent a list of tasks", group: "Tools" },
   { href: "/docs/gpu-api", title: "Let an agent rent a GPU", group: "Tools" },
+  { href: "/docs/check-api", title: "Let an agent check first", group: "Tools" },
   { href: "/docs/agent-wallet", title: "Let an agent pay", group: "Tools" },
   { href: "/docs/pay", title: "Sign in and pay", group: "Account", foot: true },
   { href: "/docs/data", title: "What we keep", group: "Account", foot: true },

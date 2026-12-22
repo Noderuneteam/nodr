@@ -25,6 +25,8 @@ const schema = z.object({
   USDG_ADDRESS: address.optional(),
   WETH_ADDRESS: address.optional(),
   PRICE_POOL_ADDRESS: address.optional(),
+  /** Payments from a wallet this contract made count for the wallet's owner. */
+  AGENT_WALLET_FACTORY: address.optional(),
   WATCHER_START_BLOCK: bigintString.default(0n),
   WATCHER_CONFIRMATIONS: z.coerce.number().int().min(1).max(10_000).default(20),
   /** "safe" waits until the batch is posted to the parent chain; "latest" is for testnet only. */

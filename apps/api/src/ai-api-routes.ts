@@ -51,6 +51,8 @@ const newKey = z.object({
     .refine((v) => v >= 10_000n && v <= 1_000_000_000n, "between 0.01 and 1000"),
   /** Such a key can also rent machines. */
   canRent: z.boolean().default(false),
+  /** And its machines can open the kept disks of the account. */
+  canUseDisks: z.boolean().default(false),
 });
 
 export interface AiApiOptions {
@@ -219,6 +221,7 @@ export function registerAiApiRoutes(
         hint: key.slice(-4),
         dailyLimitMicro: b.dailyLimitUsd,
         canRent: b.canRent,
+        canUseDisks: b.canRent && b.canUseDisks,
       });
       // The only time the key itself leaves the server. We keep a hash.
       return id ? c.json({ id, key }, 201) : c.json({ error: "too_many_keys" }, 409);

@@ -18,6 +18,15 @@ const REFUSALS = {
   invalid_request: "Something is missing or has the wrong form.",
   rate_limited: "More than 60 requests or 10 orders in a minute.",
   not_found: "The key has no such rental.",
+  key_may_not_use_disks: "The key was made without the use of kept disks.",
+  unknown_disk: "There is no such disk.",
+  disk_in_use: "Another machine has the disk. Stop that one first.",
+  disk_not_ready: "The disk is still being made. Try again in a minute.",
+  disk_unpaid: "The disk is not paid for any more.",
+  no_capacity_near_disk: "That machine is sold out where the disk is.",
+  not_running: "Only a machine that runs can get more time.",
+  too_late: "Less than a minute is left.",
+  max_length: "Longer than a rental may last in all.",
 };
 
 const text = (description: string) => ({ type: "string", description });
@@ -29,6 +38,22 @@ const ok = (description: string, schema: object) => ({ description, content: jso
 
 const refused = { description: "Refused. `error` says why.", content: json(ref("Refusal")) };
 const refusals = { "4XX": refused, "5XX": refused };
+const checkRefused = { description: "Refused. `error` says why.", content: json(ref("CheckRefusal")) };
+const check = (operationId: string, summary: string, request: string) => ({
+  post: {
+    operationId,
+    tags: ["Checks"],
+    summary,
+    requestBody: { required: true, content: json(ref(request)) },
+    responses: { "200": ok("The verdict", ref("Verdict")), "4XX": checkRefused, "5XX": checkRefused },
+  },
+});
+const counterparties = {
+  type: "array",
+  maxItems: 100,
+  items: { type: "string" },
+  description: "Addresses you already deal with, to spot look-alikes.",
+};
 const aiRefusals = {
   "4XX": { description: "Refused, in the form OpenAI’s own API uses.", content: json(ref("AiRefusal")) },
   "5XX": { description: "The AI is unavailable.", content: json(ref("AiRefusal")) },
@@ -45,15 +70,19 @@ export const OPENAPI = {
   openapi: "3.1.0",
   info: {
     title: "Noderune",
-    version: "0.5.1",
+    version: "0.5.2",
     description:
-      "Rent machines and ask the private AI with an API key. Both are paid from the balance of the key’s owner, never more in a day than the limit of the key.",
+      "Rent machines, ask the private AI and check transactions with an API key. Machines and answers are paid from the balance of the key’s owner, never more in a day than the limit of the key. Checks are free.",
   },
   servers: [{ url: "https://noderune.com" }],
   externalDocs: { url: "https://noderune.com/docs/gpu-api", description: "The guide, with examples" },
   security: [{ key: [] }],
   tags: [
     { name: "Machines", description: "Rent, watch and stop a machine." },
+    {
+      name: "Checks",
+      description: "Look at a transaction, signature, address or link before you trust it. Free.",
+    },
     { name: "Private AI", description: "Works with any program that speaks OpenAI’s chat format." },
   ],
   paths: {
@@ -99,6 +128,42 @@ export const OPENAPI = {
         responses: { "200": ok("The rental", ref("Rental")), ...refusals },
       },
     },
+    "/api/gpu/v1/rentals/{id}/extend": {
+      post: {
+        operationId: "extendRental",
+        tags: ["Machines"],
+        summary: "Add time to a machine that runs. This spends money.",
+        description: "At the rate of the rental. It counts for the day it is added on.",
+        parameters: [rentalId],
+        requestBody: {
+          required: true,
+          content: json({
+            type: "object",
+            required: ["minutes"],
+            properties: { minutes: { type: "integer", description: "How many minutes to add." } },
+          }),
+        },
+        responses: { "200": ok("The rental, with its new end", ref("Rental")), ...refusals },
+      },
+    },
+    "/api/gpu/v1/disks": {
+      get: {
+        operationId: "listDisks",
+        tags: ["Machines"],
+        summary: "The kept disks this key may use.",
+        responses: {
+          "200": ok("The disks", {
+            type: "object",
+            required: ["allowed", "disks"],
+            properties: {
+              allowed: { type: "boolean", description: "Whether the key may use disks at all." },
+              disks: { type: "array", items: ref("Disk") },
+            },
+          }),
+          ...refusals,
+        },
+      },
+    },
     "/api/gpu/v1/rentals/{id}/stop": {
       post: {
         operationId: "stopRental",
@@ -117,6 +182,18 @@ export const OPENAPI = {
         },
       },
     },
+    "/api/check/v1/tx": check(
+      "checkTransaction",
+      "Check a transaction before it is signed. It is simulated, never sent.",
+      "TransactionToCheck",
+    ),
+    "/api/check/v1/typed-data": check(
+      "checkTypedData",
+      "Check an EIP-712 signature request before it is signed.",
+      "SignatureToCheck",
+    ),
+    "/api/check/v1/address": check("checkAddress", "Check an address before you pay it.", "AddressToCheck"),
+    "/api/check/v1/domain": check("checkLink", "Check a website before you open it.", "LinkToCheck"),
     "/api/ai/v1/models": {
       get: {
         operationId: "listModels",
@@ -158,7 +235,7 @@ export const OPENAPI = {
         type: "http",
         scheme: "bearer",
         description:
-          "A key that starts with ndr_, made at https://noderune.com/app#keys. Renting needs one that may also rent machines.",
+          "A key that starts with ndr_, made at https://noderune.com/app#keys. Renting and kept disks each need a key that may do that.",
       },
     },
     schemas: {
@@ -184,6 +261,7 @@ export const OPENAPI = {
             maximum: 1440,
             description: "Stop by itself after the GPU did nothing for this long.",
           },
+          disk: text("The id of a kept disk. It opens at /workspace and stays when the machine stops."),
         },
       },
       Rental: {
@@ -195,6 +273,7 @@ export const OPENAPI = {
           machine: { type: "string" },
           program: { type: "string" },
           minutes: { type: "integer" },
+          disk: maybe("The kept disk it uses, if any."),
           pricePerHourUsd: usd("The rate of this rental."),
           heldUsd: usd("Set aside for the whole time."),
           chargedUsd: { type: ["string", "null"], description: "What it cost, once that is known." },
@@ -249,6 +328,100 @@ export const OPENAPI = {
               },
             },
           },
+        },
+      },
+      Disk: {
+        type: "object",
+        required: ["id", "name", "sizeGb", "status", "paidUntil", "inUse"],
+        properties: {
+          id: { type: "string" },
+          name: { type: "string" },
+          sizeGb: { type: "integer" },
+          status: { type: "string" },
+          paidUntil: maybe("It is paid day by day from the balance."),
+          inUse: { type: "boolean", description: "Whether a machine has it right now." },
+        },
+      },
+      TransactionToCheck: {
+        type: "object",
+        required: ["from"],
+        properties: {
+          from: text("The wallet that would sign."),
+          to: text("The address it goes to."),
+          value: text("ETH to send, in wei, as a decimal string."),
+          data: text("The calldata, as 0x hex."),
+          authorizationList: {
+            type: "array",
+            maxItems: 8,
+            items: { type: "object" },
+            description: "EIP-7702 authorizations: chainId, address and nonce.",
+          },
+          counterparties,
+        },
+      },
+      SignatureToCheck: {
+        type: "object",
+        required: ["signer", "typedData"],
+        properties: {
+          signer: text("The wallet that would sign."),
+          typedData: {
+            type: "object",
+            required: ["domain", "types", "primaryType", "message"],
+            description: "The whole request, as the wallet gets it.",
+          },
+          counterparties,
+        },
+      },
+      AddressToCheck: {
+        type: "object",
+        required: ["address"],
+        properties: { address: text("The address."), counterparties },
+      },
+      LinkToCheck: {
+        type: "object",
+        required: ["url"],
+        properties: { url: text("The link or the name of the site.") },
+      },
+      Verdict: {
+        type: "object",
+        required: ["verdict", "findings"],
+        properties: {
+          verdict: {
+            enum: ["ALLOW", "WARN", "BLOCK"],
+            description:
+              "ALLOW means no rule found a problem, not a promise that it is safe. When a check can’t run, the answer is BLOCK.",
+          },
+          findings: {
+            type: "array",
+            items: {
+              type: "object",
+              required: ["code", "severity", "message"],
+              properties: {
+                code: { type: "string" },
+                severity: { type: "string", description: "block, warn or info." },
+                message: text("The reason in words."),
+              },
+            },
+          },
+        },
+      },
+      CheckRefusal: {
+        type: "object",
+        required: ["error", "message"],
+        properties: {
+          error: {
+            enum: [
+              "missing_key",
+              "rate_limited",
+              "security_unavailable",
+              "invalid_request",
+              "invalid_domain",
+              "invalid_typed_data",
+            ],
+          },
+          message: text("The same in words."),
+          fields: { type: "array", items: { type: "string" } },
+          reason: text("What can’t be read in the request."),
         },
       },
       Refusal: {

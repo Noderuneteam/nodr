@@ -19,11 +19,11 @@ These answer plain `GET` requests with JSON. Limits are per network address.
 | `/api/v1/compute/offers`                       | Machines, system images and live rates                                                         | 60         |
 | `/api/gpu/v1/machines`                         | The same list for programs. [Renting with a key](/docs/gpu-api)                                | 300        |
 
-Calls that need a key, for renting machines and asking the AI, are described in [openapi.json](/openapi.json). For agents there is [llms.txt](/llms.txt).
+Calls that need a key, for renting machines, asking the AI and checks, are described in [openapi.json](/openapi.json). For agents there is [llms.txt](/llms.txt).
 
 ## Checks
 
-For now, checks are only accepted from this site. If you call them from elsewhere, you get `403 forbidden_origin`. This is their shape:
+Your own programs and agents check with a key, at `/api/check/v1`. [How to do that](/docs/check-api). The paths below are the ones this site uses itself, and from elsewhere they answer `403 forbidden_origin`. The shape is the same for both:
 
 ```http
 POST /api/v1/check/tx
@@ -63,7 +63,7 @@ Build on `verdict` and `code`. The wording of `message` can change.
 | Status | Means                                  | Do this                         |
 | ------ | -------------------------------------- | ------------------------------- |
 | `400`  | The request is incomplete or malformed | Fix it. Trying again won’t help |
-| `401`  | You need to sign in                    | Sign in again                   |
+| `401`  | You need to sign in, or send a key     | Sign in again, or check the key |
 | `403`  | Not allowed from where you are calling | See above                       |
 | `429`  | Too many requests                      | Wait a minute                   |
 | `503`  | That part is unavailable               | Treat it as BLOCK               |

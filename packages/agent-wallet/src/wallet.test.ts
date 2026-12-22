@@ -13,12 +13,12 @@ import { openWallet, type AgentWallet } from "./wallet.js";
 // Paying itself runs against real contracts in scripts/agent-wallet-local.ts.
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const FILE = at("../../../web/public/machine/wallet-1.mjs");
+const FILE = at("../../../web/public/machine/wallet-2.mjs");
 const SHOP = "0x4444444444444444444444444444444444444444";
 
 describe("the published tool", () => {
   it("is the file machines check for", () => {
-    expect(WALLET_URL.endsWith("/machine/wallet-1.mjs")).toBe(true);
+    expect(WALLET_URL.endsWith("/machine/wallet-2.mjs")).toBe(true);
     expect(createHash("sha256").update(readFileSync(FILE)).digest("hex")).toBe(WALLET_HASH);
   });
 
@@ -136,6 +136,7 @@ describe("the agent's side", () => {
     expect((of(2).result as unknown as { tools: { name: string }[] }).tools.map((t) => t.name)).toEqual([
       "wallet_status",
       "wallet_pay",
+      "wallet_topup",
     ]);
     expect(of(3).result).toMatchObject({ isError: true });
     expect(of(4).error?.code).toBe(-32601);

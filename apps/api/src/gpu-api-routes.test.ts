@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { loadComputeConfig } from "@noderune/compute";
 import {
+  activateDisk,
   createApiKey,
+  createDisk,
   credit,
   ensureAccount,
   finishComputeJob,
@@ -52,7 +54,7 @@ const build = (env: Record<string, string> = {}) =>
       ...env,
     }),
   });
-const key = async (n: number, dailyLimitMicro = 1_000_000n, canRent = true) =>
+const key = async (n: number, dailyLimitMicro = 1_000_000n, canRent = true, canUseDisks = false) =>
   (await createApiKey(db, {
     accountId,
     name: `key ${n}`,
@@ -60,6 +62,7 @@ const key = async (n: number, dailyLimitMicro = 1_000_000n, canRent = true) =>
     hint: "abcd",
     dailyLimitMicro,
     canRent,
+    canUseDisks,
   }))!;
 /** No cookie and no Origin header: this is what a program sends. */
 const ask = async (path: string, n: number | null, body?: unknown) => {
@@ -192,6 +195,83 @@ describe("renting with an API key", () => {
   });
 });
 
+describe("more time and kept disks", () => {
+  async function started(n: number) {
+    const id = (await ask("v1/rentals", n, SCRIPT)).body.id as string;
+    await markLaunching(db, id, NOW, { status: "queued" }, NOW);
+    await setProviderJobId(db, id, "pod1234567");
+    await markRunning(db, id, NOW, { host: "203.0.113.1", port: 40000, username: "root" });
+    return id;
+  }
+  const usedToday = async (keyId: string) =>
+    (await listApiKeys(db, accountId)).find((k) => k.id === keyId)?.usedTodayMicro;
+
+  it("adds time to its own rental, within its day", async () => {
+    const keyId = await key(1, 600_000n);
+    await key(2);
+    const id = await started(1);
+    expect((await ask(`v1/rentals/${id}/extend`, 2, { minutes: 30 })).status).toBe(404);
+    expect((await ask(`v1/rentals/${id}/extend`, null, { minutes: 30 })).status).toBe(401);
+    expect(await ask(`v1/rentals/${id}/extend`, 1, {})).toMatchObject({
+      status: 400,
+      body: { fields: ["minutes"] },
+    });
+    const more = await ask(`v1/rentals/${id}/extend`, 1, { minutes: 30 });
+    expect(more).toMatchObject({ status: 200, body: { id, heldUsd: "0.540000" } });
+    expect(await getBalance(db, accountId)).toBe(4_460_000n);
+    expect(await usedToday(keyId)).toBe(540_000n);
+    expect(await ask(`v1/rentals/${id}/extend`, 1, { minutes: 30 })).toMatchObject({
+      status: 402,
+      body: { error: "key_limit" },
+    });
+    expect(await getBalance(db, accountId)).toBe(4_460_000n);
+  });
+
+  it("counts what it adds to yesterday's rental as today's, and nothing twice", async () => {
+    const keyId = await key(1, 600_000n);
+    const id = await started(1);
+    await db.query("UPDATE compute_jobs SET created_at = created_at - interval '1 day' WHERE id = $1", [id]);
+    expect(await usedToday(keyId)).toBe(0n);
+    expect((await ask(`v1/rentals/${id}/extend`, 1, { minutes: 60 })).status).toBe(200);
+    expect(await usedToday(keyId)).toBe(360_000n);
+    expect((await ask(`v1/rentals/${id}/extend`, 1, { minutes: 60 })).body.error).toBe("key_limit");
+    await db.query("UPDATE compute_jobs SET key_extra_day = key_extra_day - interval '1 day' WHERE id = $1", [
+      id,
+    ]);
+    expect(await usedToday(keyId)).toBe(0n);
+  });
+
+  it("uses a kept disk only when the owner allowed it", async () => {
+    app = build({ COMPUTE_STORAGE_GB: "500" });
+    const disk = await createDisk(db, {
+      accountId,
+      provider: "runpod",
+      name: "My models",
+      sizeGb: 50,
+      dataCenter: "EU-RO-1",
+      pricePerDayMicro: 200_000n,
+      maxPerAccount: 3,
+      totalGb: 500,
+    });
+    await activateDisk(db, disk.id, "vol1234567", NOW);
+    await key(1);
+    await key(2, 1_000_000n, true, true);
+    expect((await ask("v1/disks", 1)).body).toEqual({ allowed: false, disks: [] });
+    expect(await ask("v1/rentals", 1, { ...SCRIPT, disk: disk.id })).toMatchObject({
+      status: 403,
+      body: { error: "key_may_not_use_disks" },
+    });
+    expect((await ask("v1/disks", 2)).body).toMatchObject({
+      allowed: true,
+      disks: [{ id: disk.id, name: "My models", inUse: false }],
+    });
+    expect((await ask("v1/rentals", 2, { ...SCRIPT, disk: accountId })).body.error).toBe("unknown_disk");
+    const made = await ask("v1/rentals", 2, { ...SCRIPT, disk: disk.id });
+    expect(made).toMatchObject({ status: 201, body: { disk: disk.id } });
+    expect((await ask("v1/disks", 2)).body.disks[0].inUse).toBe(true);
+  });
+});
+
 describe("the same over the Model Context Protocol", () => {
   const rpc = (method: string, params?: object, id: number | undefined = 1) =>
     ask("mcp", 1, { jsonrpc: "2.0", ...(id ? { id } : {}), method, ...(params ? { params } : {}) });
@@ -214,6 +294,8 @@ describe("the same over the Model Context Protocol", () => {
       "gpu_list",
       "gpu_rent",
       "gpu_status",
+      "gpu_extend",
+      "gpu_disks",
       "gpu_stop",
     ]);
     expect(await ask("mcp", 1, { jsonrpc: "2.0", method: "notifications/initialized" })).toEqual({

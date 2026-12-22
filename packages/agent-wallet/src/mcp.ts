@@ -25,6 +25,20 @@ const TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "wallet_topup",
+    description:
+      "Move money from the wallet into your owner's balance on noderune.com, which pays for the machines and AI answers you use there. This moves real money, within the same limits as a payment. Do it when that balance is too low for what your user asked for, and only add what is missing. It arrives once the chain says it is final, usually within 15 minutes: wait for it, do not top up twice.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        amount: { type: "string", description: "How much, as a decimal number, like 2.50" },
+        currency: { type: "string", enum: ["USDG", "ETH"] },
+      },
+      required: ["amount", "currency"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 interface Request {
@@ -39,9 +53,11 @@ export function serveMcp(wallet: AgentWallet, input: Readable, output: Writable)
 
   async function call(name: string | undefined, args: Record<string, unknown>) {
     if (name === "wallet_status") return wallet.status();
-    if (name !== "wallet_pay") throw new WalletError(`There is no tool called ${name}.`);
-    for (const k of ["amount", "currency", "to"])
+    if (name !== "wallet_pay" && name !== "wallet_topup")
+      throw new WalletError(`There is no tool called ${name}.`);
+    for (const k of name === "wallet_pay" ? ["amount", "currency", "to"] : ["amount", "currency"])
       if (typeof args[k] !== "string") throw new WalletError(`"${k}" is missing, or is not text.`);
+    if (name === "wallet_topup") return wallet.topUp(args.amount as string, args.currency as string);
     if (args.site !== undefined && typeof args.site !== "string")
       throw new WalletError(`"site" is not text.`);
     return wallet.pay(args as unknown as Payment);

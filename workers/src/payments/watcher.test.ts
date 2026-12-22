@@ -52,6 +52,7 @@ function ethLog(beneficiary: Address, amount: bigint, block: bigint, n: number):
 }
 
 class FakeSource implements PaymentSource {
+  agentWalletOwner?: (address: Address) => Promise<Address | null>;
   target = 100n;
   head = 120n;
   logs: PaymentLog[] = [];
@@ -109,6 +110,26 @@ describe("payments watcher", () => {
     expect(await balanceOf(ALICE)).toBe(25_000_000n);
     expect(await balanceOf(BOB)).toBe(30_000_000n); // 0.01 ETH at $3,000
     expect(await readCursor(db, paymentCursorName(4663, RECEIVER))).toBe(100n);
+  });
+
+  it("credits the owner of an agent wallet, and waits when it can't ask who that is", async () => {
+    const WALLET = "0xcccccccccccccccccccccccccccccccccccccccc" as Address;
+    await insertPriceSample(db, 4663, 25n, PRICE);
+    source.logs = [
+      usdgLog(WALLET, 3_000_000n, 20n, 1),
+      ethLog(WALLET, 10n ** 16n, 21n, 2),
+      usdgLog(ALICE, 1_000_000n, 22n, 3),
+    ];
+    source.agentWalletOwner = async () => {
+      throw new Error("down");
+    };
+    await expect(tick(opts())).rejects.toThrow("down");
+    expect(await readCursor(db, paymentCursorName(4663, RECEIVER))).toBeNull();
+    source.agentWalletOwner = async (a) => (a === WALLET ? BOB : null);
+    await tick(opts());
+    expect(await balanceOf(BOB)).toBe(33_000_000n);
+    expect(await balanceOf(WALLET)).toBe(0n);
+    expect(await balanceOf(ALICE)).toBe(1_000_000n);
   });
 
   it("credits exactly once when the same range is replayed", async () => {

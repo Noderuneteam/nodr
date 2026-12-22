@@ -42,6 +42,11 @@ export interface PaymentSource {
   getPaymentLogsFromReceipts?(block: bigint): Promise<PaymentLog[]>;
   /** ETH price at the current head. Must throw rather than guess. */
   sampleEthPrice(): Promise<{ blockNumber: bigint; priceMicro: bigint }>;
+  /**
+   * The owner of an agent wallet made by our factory, or null for any other address.
+   * Must throw if the chain can't answer: a payment credited to the wallet itself would be lost.
+   */
+  agentWalletOwner?(address: Address): Promise<Address | null>;
   /** Switch to the next provider after a failed tick. Never called in the middle of a tick. */
   rotate?(): void;
 }
@@ -138,6 +143,8 @@ export async function processLogs(
     if (isAddressEqual(l.beneficiary, zeroAddress)) continue;
     // Our own receiver never pays itself; skip to avoid crediting a contract account.
     if (isAddressEqual(l.beneficiary, opts.receiver)) continue;
+    // An agent wallet can't sign in, so what it pays belongs to the balance of its owner.
+    const payer = (await opts.source.agentWalletOwner?.(l.beneficiary)) ?? l.beneficiary;
 
     let usdMicro: bigint | null;
     let ethPriceMicro: bigint | undefined;
@@ -155,7 +162,7 @@ export async function processLogs(
       logIndex: l.logIndex,
       blockNumber: l.blockNumber,
       asset: l.kind,
-      payer: getAddress(l.beneficiary),
+      payer: getAddress(payer),
       amountRaw: l.amount,
       usdMicro,
       ...(ethPriceMicro !== undefined ? { ethPriceMicro } : {}),

@@ -21,9 +21,15 @@ import {
   type Hex,
 } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
-import { agentWalletAbi } from "../../chain/src/agent-wallet.js";
+import { agentWalletAbi, agentWalletFactoryAbi } from "../../chain/src/agent-wallet.js";
 
 const USDG = getAddress("0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168");
+/** Takes payments for balances on noderune.com. */
+export const RECEIVER = getAddress("0x19f300DC56414F80A57d1a3822d382a27536d46e");
+/** Made every agent wallet. Only payments from those are known to belong to somebody's balance. */
+const FACTORY = getAddress("0x812c173EE5CBCfB990463ce176c0b9a7AFBFCA3D");
+/** Less than this is never added to a balance. */
+const LEAST_TOP_UP = { USDG: 10_000n, ETH: 10n ** 13n } as const;
 const MOST_KNOWN = 100;
 
 /** Something the person or the agent can act on. Anything else is a bug or a lost connection. */
@@ -34,6 +40,8 @@ export interface Options {
   home: string;
   rpcUrl: string;
   apiUrl: string;
+  /** Another factory, for tests on a chain of one's own. */
+  factory?: Address;
   fetch?: typeof fetch;
 }
 
@@ -319,6 +327,36 @@ export function openWallet(opts: Options) {
     return { paid: p.amount, currency: symbol, to, transaction: hash };
   }
 
+  /** Pay from the wallet into the owner's balance on noderune.com, which pays for machines and answers. */
+  async function topUp(amount: string, currency: string) {
+    const symbol = currency.toUpperCase();
+    if (symbol !== "USDG" && symbol !== "ETH") throw new WalletError("Top up with USDG or ETH.");
+    const wallet = walletAddress();
+    if (/^\d{1,30}(\.\d+)?$/.test(amount)) {
+      const least = LEAST_TOP_UP[symbol];
+      const decimals = symbol === "USDG" ? 6 : 18;
+      if (parseUnits(amount, decimals) < least)
+        throw new WalletError(`The least you can top up is ${formatUnits(least, decimals)} ${symbol}.`);
+    }
+    const ours = await client.readContract({
+      address: opts.factory ?? FACTORY,
+      abi: agentWalletFactoryAbi,
+      functionName: "isWallet",
+      args: [wallet],
+    });
+    if (!ours)
+      throw new WalletError(
+        "This wallet was not made at https://noderune.com/agents, so a top-up could not be added to anyone's balance. Nothing was paid.",
+      );
+    const owner = await read(wallet, "owner");
+    const paid = await pay({ amount, currency: symbol, to: RECEIVER });
+    return {
+      ...paid,
+      addedToTheBalanceOf: owner,
+      when: "Once the chain says it is final, usually within 15 minutes.",
+    };
+  }
+
   /** One at a time: each payment has a number, and the guard signs for that number. */
   function pay(p: Payment): ReturnType<typeof payOne> {
     const next = queue.then(() => payOne(p));
@@ -326,7 +364,7 @@ export function openWallet(opts: Options) {
     return next;
   }
 
-  return { address: () => account().address, use, status, pay };
+  return { address: () => account().address, use, status, pay, topUp };
 }
 
 function inWords(err: unknown, symbol: string, decimals: number, agent: Address): unknown {

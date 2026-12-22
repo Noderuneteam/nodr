@@ -19,7 +19,17 @@ import {
 } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { agentWalletAbi, agentWalletFactoryAbi, chainFor } from "@noderune/chain";
-import { addThreat, listedAddresses, listedDomain } from "@noderune/db";
+import { RECEIVER } from "../packages/agent-wallet/src/wallet.js";
+import { createViemPaymentSource } from "../workers/src/payments/viem-source.js";
+import { processLogs } from "../workers/src/payments/watcher.js";
+import {
+  addThreat,
+  listedAddresses,
+  listedDomain,
+  ensureAccount,
+  getBalance,
+  insertPriceSample,
+} from "@noderune/db";
 import { createTestDb } from "@noderune/db/testing";
 import { simulateWithRpc } from "@noderune/security";
 import { createApp } from "../apps/api/src/app.js";
@@ -29,7 +39,7 @@ import { loadGuard } from "../apps/api/src/guard.js";
 const RPC = "http://127.0.0.1:8745";
 const API_PORT = 8746;
 const USDG = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
-const TOOL = "web/public/machine/wallet-1.mjs";
+const TOOL = "web/public/machine/wallet-2.mjs";
 const home = mkdtempSync(join(tmpdir(), "agent-wallet-"));
 const env = {
   ...process.env,
@@ -92,6 +102,11 @@ try {
     }),
   );
   const factory = deployed.contractAddress!;
+  Object.assign(env, { NODERUNE_FACTORY: factory });
+  await test.setCode({
+    address: RECEIVER,
+    bytecode: code("PaymentReceiver.sol", "PaymentReceiver", "deployedBytecode"),
+  });
   await mined(
     await signer.writeContract({ address: factory, abi: agentWalletFactoryAbi, functionName: "create" }),
   );
@@ -242,6 +257,43 @@ try {
   check("goes on after one that can no longer arrive", late.code === 0, late);
   check("forgets it then", !readFileSync(join(home, "wallet.json"), "utf8").includes('"sent"'));
 
+  // Into the owner's balance, read back by the real watcher.
+  const fromBlock = await test.getBlockNumber({ cacheTime: 0 });
+  const topUps = [await run("topup", "0.4", "USDG"), await run("topup", "0.002", "eth")];
+  check(
+    "tops up with both currencies",
+    topUps.every((r) => r.code === 0) && topUps[0]!.out.includes(owner.address),
+    topUps,
+  );
+  const small = await run("topup", "0.001", "USDG");
+  check("refuses a top-up too small to count", small.code === 1 && small.out.includes("least"), small);
+  const other = await run("topup", "1", shop);
+  check("tops up with USDG and ETH only", other.code === 1 && other.out.includes("USDG or ETH"), other);
+  const source = createViemPaymentSource({
+    clients: [test as never],
+    receiver: RECEIVER,
+    usdg: USDG,
+    weth: zeroAddress,
+    pool: zeroAddress,
+    agentWalletFactory: factory,
+    confirmations: 1,
+    finality: "latest",
+  });
+  const toBlock = await test.getBlockNumber({ cacheTime: 0 });
+  const logs = await source.getPaymentLogs(fromBlock, toBlock);
+  await insertPriceSample(db, 4663, toBlock + 1n, 3_000_000_000n);
+  await insertPriceSample(db, 4663, fromBlock, 3_000_000_000n);
+  await processLogs(
+    { db, source, chainId: 4663, receiver: RECEIVER, usdg: USDG, startBlock: 0n, maxChunk: 100n },
+    logs,
+    [fromBlock, toBlock],
+  );
+  const credited = await getBalance(db, await ensureAccount(db, owner.address));
+  check("credits the owner, not the wallet", logs.length === 2 && credited === 6_400_000n, {
+    credited: String(credited),
+    logs: logs.length,
+  });
+
   // The same over the Model Context Protocol, with two payments at the same moment.
   mcp = spawn(process.execPath, [TOOL, "mcp"], { env, stdio: ["pipe", "pipe", "inherit"] });
   const answers = new Map<
@@ -272,7 +324,7 @@ try {
   send({ id: 5, method: "tools/call", params: { name: "wallet_pay", arguments: { amount: 1 } } });
   mcp.stdin!.end(); // it still finishes what is under way
   await new Promise((r) => mcp!.on("close", r));
-  check("lists its two tools", answers.get(2)?.result.tools.length === 2, answers.get(2));
+  check("lists its three tools", answers.get(2)?.result.tools.length === 3, answers.get(2));
   const both = [3, 4].every((i) => answers.get(i) && !answers.get(i)!.result.isError);
   check(
     "pays twice in a row over MCP",
