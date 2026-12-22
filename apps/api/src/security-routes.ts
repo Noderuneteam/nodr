@@ -63,6 +63,12 @@ export const typedBody = z.object({
   counterparties,
 });
 
+/** The same, refusing unknown fields inside too. */
+const strictTxBody = txBody.extend({
+  authorizationList: z.array(txBody.shape.authorizationList.unwrap().element.strict()).max(8).optional(),
+});
+const strictTypedBody = typedBody.extend({ typedData: typedBody.shape.typedData.strict() });
+
 const addressBody = z.object({ address: addressField, counterparties });
 const domainBody = z.object({ url: z.string().min(1).max(2048) });
 
@@ -94,18 +100,22 @@ export class InvalidCheckError extends Error {
 }
 
 /** The four checks. The site, the extension and the API for programs all ask here. */
-export function checksOf(deps: SecurityDeps) {
+export function checksOf(deps: SecurityDeps, { strict = false } = {}) {
+  // A program may send a field we don't look at, like another chain's id. Leaving it out in silence would
+  // give a verdict on a different request than the one it signs.
+  const read = <T extends z.ZodObject>(shape: T, request: unknown): z.infer<T> =>
+    (strict ? shape.strict() : shape).parse(request) as z.infer<T>;
   const opts = (cp: Address[] | undefined) => ({
     counterparties: cp ?? [],
     delegateAllowlist: deps.delegateAllowlist,
   });
   return {
     async tx(request: unknown) {
-      const b = txBody.parse(request);
+      const b = read(strict ? strictTxBody : txBody, request);
       return checkTransaction(deps, txOf(b), opts(b.counterparties));
     },
     async typedData(request: unknown) {
-      const b = typedBody.parse(request);
+      const b = read(strict ? strictTypedBody : typedBody, request);
       try {
         return await checkTypedData(
           deps,
@@ -119,11 +129,11 @@ export function checksOf(deps: SecurityDeps) {
       }
     },
     async address(request: unknown) {
-      const b = addressBody.parse(request);
+      const b = read(addressBody, request);
       return checkAddress(deps, { address: b.address }, opts(b.counterparties));
     },
     async domain(request: unknown) {
-      const host = normalizeDomain(domainBody.parse(request).url);
+      const host = normalizeDomain(read(domainBody, request).url);
       if (!host) throw new InvalidCheckError("invalid_domain");
       return checkDomainHost(deps, host);
     },

@@ -344,6 +344,7 @@ export const OPENAPI = {
       },
       TransactionToCheck: {
         type: "object",
+        additionalProperties: false,
         required: ["from"],
         properties: {
           from: text("The wallet that would sign."),
@@ -361,6 +362,7 @@ export const OPENAPI = {
       },
       SignatureToCheck: {
         type: "object",
+        additionalProperties: false,
         required: ["signer", "typedData"],
         properties: {
           signer: text("The wallet that would sign."),
@@ -374,11 +376,13 @@ export const OPENAPI = {
       },
       AddressToCheck: {
         type: "object",
+        additionalProperties: false,
         required: ["address"],
         properties: { address: text("The address."), counterparties },
       },
       LinkToCheck: {
         type: "object",
+        additionalProperties: false,
         required: ["url"],
         properties: { url: text("The link or the name of the site.") },
       },

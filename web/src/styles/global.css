@@ -1385,6 +1385,13 @@ mark {
   overflow-wrap: anywhere;
   user-select: all;
 }
+/* Several lines to paste keep their line breaks. */
+.steps .codebox {
+  white-space: pre-wrap;
+}
+.bench-out .steps h3 {
+  margin-top: 1.25rem;
+}
 #foot-wallet-note:empty {
   display: none;
 }

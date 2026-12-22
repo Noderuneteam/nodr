@@ -24,8 +24,8 @@ export interface ViemSourceOptions {
   usdg: Address;
   weth: Address;
   pool: Address;
-  /** Makes the agent wallets. Without it every payment counts for the address that paid. */
-  agentWalletFactory?: Address | undefined;
+  /** Makes the agent wallets. Undefined only where there is none: then every payer counts for itself. */
+  agentWalletFactory: Address | undefined;
   confirmations: number;
   /**
    * "safe": only blocks whose batch is posted to the parent chain, so a sequencer

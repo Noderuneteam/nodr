@@ -42,7 +42,7 @@ curl -s -H "$AUTH" -H "$JSON" $BASE/address -d '{"address":"0x…"}'
 curl -s -H "$AUTH" -H "$JSON" $BASE/domain -d '{"url":"https://…"}'
 ```
 
-Transactions and signatures are checked for Robinhood Chain. With `counterparties`, a list of up to 100 addresses you already deal with, look-alikes of those are found too. All fields are in [openapi.json](/openapi.json).
+Transactions and signatures are checked for Robinhood Chain. If a transaction carries EIP-7702 authorizations, send them as `authorizationList`. A field we don’t know is refused, so nothing goes unchecked without you noticing. With `counterparties`, a list of up to 100 addresses you already deal with, look-alikes of those are found too. All fields are in [openapi.json](/openapi.json).
 
 ## Read the answer
 
@@ -56,11 +56,11 @@ Transactions and signatures are checked for Robinhood Chain. With `counterpartie
 
 If the answer is an error, or none at all, treat it as `BLOCK`.
 
-| `error`                | What happened                                                   |
-| ---------------------- | --------------------------------------------------------------- |
-| `missing_key`          | The key is wrong or switched off                                |
-| `invalid_request`      | Something is missing or has the wrong form. `fields` says what  |
-| `invalid_typed_data`   | The signature request can’t be read                             |
-| `invalid_domain`       | That is not a link or a site name                               |
-| `rate_limited`         | More than 60 checks in a minute, counted for your whole account |
-| `security_unavailable` | Checks are closed right now                                     |
+| `error`                | What happened                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------ |
+| `missing_key`          | The key is wrong or switched off                                                           |
+| `invalid_request`      | Something is missing, has the wrong form, or is a field we don’t check. `fields` says what |
+| `invalid_typed_data`   | The signature request can’t be read                                                        |
+| `invalid_domain`       | That is not a link or a site name                                                          |
+| `rate_limited`         | More than 60 checks in a minute, counted for your whole account                            |
+| `security_unavailable` | Checks are closed right now                                                                |

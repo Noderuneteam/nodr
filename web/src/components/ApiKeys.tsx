@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState, type SyntheticEvent } from "react";
 import { cents, dollars, when } from "../lib/money";
 import { api, say, useAccount } from "../lib/session";
 import Gate from "./Gate";
@@ -40,11 +40,106 @@ const EXAMPLE = (
   </>
 );
 
+/** Something to take along, with its own button. */
+function Copyable({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => setCopied(false), [text]);
+  return (
+    <>
+      <code className="codebox" translate="no">
+        {text}
+      </code>
+      <button
+        type="button"
+        className="button"
+        onClick={() =>
+          void navigator.clipboard.writeText(text).then(
+            () => setCopied(true),
+            () => {},
+          )
+        }
+      >
+        <span aria-live="polite">{copied ? "Copied" : label}</span>
+      </button>
+    </>
+  );
+}
+
+const SITE = "https://noderune.com/api";
+const TOOLS = { claude: "Claude Code", codex: "Codex", other: "Something else" } as const;
+
+/** The key already filled in, so that connecting an agent is one paste. */
+function Connect({ secret, canRent }: { secret: string; canRent: boolean }) {
+  const [tool, setTool] = useState<keyof typeof TOOLS>("claude");
+  const servers = [...(canRent ? ["gpu"] : []), "check"];
+  const claude = servers
+    .map(
+      (s) =>
+        `claude mcp add --transport http noderune-${s} ${SITE}/${s}/mcp --header "Authorization: Bearer ${secret}"`,
+    )
+    .join("\n");
+  const codex = servers
+    .map(
+      (s) =>
+        `[mcp_servers.noderune-${s}]\nurl = "${SITE}/${s}/mcp"\nhttp_headers = { Authorization = "Bearer ${secret}" }`,
+    )
+    .join("\n\n");
+  return (
+    <>
+      <h3>Connect your agent</h3>
+      <div className="switch" role="group" aria-label="What do you use">
+        {(Object.keys(TOOLS) as (keyof typeof TOOLS)[]).map((t) => (
+          <button type="button" key={t} aria-pressed={tool === t} onClick={() => setTool(t)}>
+            {TOOLS[t]}
+          </button>
+        ))}
+      </div>
+      {tool === "claude" && (
+        <>
+          <p>Paste this into your terminal. The key is already in it.</p>
+          <Copyable text={claude} label={servers.length > 1 ? "Copy both lines" : "Copy the line"} />
+        </>
+      )}
+      {tool === "codex" && (
+        <>
+          <p>
+            Add this to the file <code>~/.codex/config.toml</code>. The key is already in it.
+          </p>
+          <Copyable text={codex} label="Copy the lines" />
+        </>
+      )}
+      {tool === "other" ? (
+        <dl className="expect">
+          <dt>Private AI</dt>
+          <dd>
+            <code translate="no">{BASE}</code>
+          </dd>
+          {servers.map((s) => (
+            <Fragment key={s}>
+              <dt>{s === "gpu" ? "Machines" : "Checks"}</dt>
+              <dd>
+                <code translate="no">{`${SITE}/${s}/mcp`}</code>
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      ) : (
+        <p>
+          Then ask it something like:{" "}
+          {canRent
+            ? "“Which GPU with 24 GB is the cheapest right now?”"
+            : "“Is noderune.com safe to connect to?”"}
+        </p>
+      )}
+    </>
+  );
+}
+
 export default function ApiKeys() {
   const { address } = useAccount();
   return (
     <Gate
-      why="Make a key for each tool, with a limit per day. Answers are paid from your balance."
+      why="Make a key for each tool, with a limit per day. Machines and answers are paid from your balance, checks are free."
       example={EXAMPLE}
     >
       <Keys key={address} />
@@ -59,7 +154,6 @@ function Keys() {
   const [canRent, setCanRent] = useState(false);
   const [canUseDisks, setCanUseDisks] = useState(false);
   const [made, setMade] = useState<{ name: string; key: string; canRent: boolean } | null>(null);
-  const [copied, setCopied] = useState(false);
   const [sure, setSure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [says, setSays] = useState<string | null>(null);
@@ -105,7 +199,6 @@ function Keys() {
         },
       });
       setMade({ name: name.trim(), key, canRent });
-      setCopied(false);
       setName("");
       setCanRent(false);
       setCanUseDisks(false);
@@ -179,35 +272,8 @@ function Keys() {
               <strong>This is the key for {made.name}.</strong> Copy it now. We only keep a fingerprint of it,
               so it can’t be shown again.
             </p>
-            <code className="codebox" translate="no">
-              {made.key}
-            </code>
-            <button
-              type="button"
-              className="button"
-              onClick={() =>
-                void navigator.clipboard.writeText(made.key).then(
-                  () => setCopied(true),
-                  () => {},
-                )
-              }
-            >
-              {copied ? "Copied" : "Copy the key"}
-            </button>
-            <dl className="expect">
-              <dt>Base URL</dt>
-              <dd>
-                <code translate="no">{BASE}</code>
-              </dd>
-              {made.canRent && (
-                <>
-                  <dt>To rent machines</dt>
-                  <dd>
-                    <code translate="no">https://noderune.com/api/gpu/mcp</code>
-                  </dd>
-                </>
-              )}
-            </dl>
+            <Copyable text={made.key} label="Copy the key" />
+            <Connect secret={made.key} canRent={made.canRent} />
             <button type="button" className="quiet" onClick={() => setMade(null)}>
               I have it, hide the key
             </button>

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { noteKeyUse, type Db } from "@noderune/db";
 import { readJson, type App, type AppContext, type RouteKit } from "./http.js";
 import { keyOf } from "./keys.js";
-import { answer, ApiRefusal, mcpServer, schema, text, type Tool } from "./mcp.js";
+import { answer, ApiRefusal, mcpServer, schema, text, whole, type Tool } from "./mcp.js";
 import { RateLimiter } from "./rate-limit.js";
 import { checksOf, InvalidCheckError, jsonSafe, type SecurityDeps } from "./security-routes.js";
 
@@ -31,6 +31,19 @@ const TOOLS: Tool[] = [
         to: text("The address it goes to."),
         value: text("ETH to send, in wei, as a decimal string."),
         data: text("The calldata, as 0x hex."),
+        authorizationList: {
+          type: "array",
+          maxItems: 8,
+          items: schema(
+            {
+              chainId: whole("The chain it is for."),
+              address: text("The code the wallet would run."),
+              nonce: whole("The wallet's number for it."),
+            },
+            ["chainId", "address", "nonce"],
+          ),
+          description: "EIP-7702 authorizations, if the transaction has any. Never leave them out.",
+        },
         counterparties: known,
       },
       ["from"],
@@ -77,7 +90,7 @@ export function registerCheckApiRoutes(
   db: Db,
   deps: SecurityDeps | undefined,
 ): void {
-  const checks = deps && checksOf(deps);
+  const checks = deps && checksOf(deps, { strict: true });
   const perAccount = new RateLimiter(CHECKS_PER_MINUTE, 60_000);
 
   const refuse = (status: 400 | 401 | 429 | 503, error: string, message: string, more: object = {}) =>
@@ -99,7 +112,15 @@ export function registerCheckApiRoutes(
     } catch (err) {
       if (err instanceof z.ZodError)
         throw refuse(400, "invalid_request", "Something is missing or has the wrong form.", {
-          fields: [...new Set(err.issues.map((i) => i.path.join(".")))].filter(Boolean),
+          fields: [
+            ...new Set(
+              err.issues.flatMap((i) =>
+                i.code === "unrecognized_keys"
+                  ? i.keys.map((k) => [...i.path, k].join("."))
+                  : [i.path.join(".")],
+              ),
+            ),
+          ].filter(Boolean),
         });
       if (err instanceof InvalidCheckError)
         throw refuse(

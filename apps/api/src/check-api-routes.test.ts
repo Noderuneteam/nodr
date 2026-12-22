@@ -158,6 +158,28 @@ it("says what is wrong with a request", async () => {
   expect((await ask("v1/domain", 1, { url: "not a site" })).body.error).toBe("invalid_domain");
 });
 
+it("never leaves out part of a transaction in silence", async () => {
+  const authorization = { chainId: 4663, address: EOA, nonce: 0 };
+  const seven = await ask("v1/tx", 1, { from: USER, to: USER, authorizationList: [authorization] });
+  expect(seven.body.verdict).toBe("BLOCK");
+  expect(await ask("v1/tx", 1, { ...approval, chainId: 1 })).toMatchObject({
+    status: 400,
+    body: { error: "invalid_request", fields: ["chainId"] },
+  });
+  expect(
+    (await ask("v1/tx", 1, { ...approval, authorizationList: [{ ...authorization, r: "0x" }] })).body.fields,
+  ).toEqual(["authorizationList.0.r"]);
+  const { result } = (
+    await ask("mcp", 1, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "check_transaction", arguments: { ...approval, authorization_list: [authorization] } },
+    })
+  ).body;
+  expect(result.isError).toBe(true);
+});
+
 it("limits an account, not a key, and leaves other accounts alone", async () => {
   await addKey(USER, 2);
   await addKey(EOA, 3);

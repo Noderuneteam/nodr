@@ -34,6 +34,7 @@ const source = createViemPaymentSource({
   usdg: MAINNET.usdg,
   weth: MAINNET.weth,
   pool: MAINNET.wethUsdgV3Pool,
+  agentWalletFactory: config.AGENT_WALLET_FACTORY,
   confirmations: 20,
   finality,
 });

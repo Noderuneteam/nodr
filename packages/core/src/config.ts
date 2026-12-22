@@ -11,6 +11,8 @@ const bigintString = z
   .transform((v) => BigInt(v));
 
 /** Mainnet defaults; testnet deployments must set these explicitly. */
+/** Made every agent wallet. It is not in our power to change it, so it is only set for a test network. */
+const MAINNET_AGENT_WALLET_FACTORY = "0x812c173EE5CBCfB990463ce176c0b9a7AFBFCA3D";
 const MAINNET_DEFAULTS = {
   USDG_ADDRESS: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168",
   WETH_ADDRESS: "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
@@ -26,7 +28,7 @@ const schema = z.object({
   WETH_ADDRESS: address.optional(),
   PRICE_POOL_ADDRESS: address.optional(),
   /** Payments from a wallet this contract made count for the wallet's owner. */
-  AGENT_WALLET_FACTORY: address.optional(),
+  AGENT_WALLET_FACTORY: z.preprocess((v) => v || undefined, address.optional()),
   WATCHER_START_BLOCK: bigintString.default(0n),
   WATCHER_CONFIRMATIONS: z.coerce.number().int().min(1).max(10_000).default(20),
   /** "safe" waits until the batch is posted to the parent chain; "latest" is for testnet only. */
@@ -70,5 +72,7 @@ export function loadBaseConfig(env: Record<string, string | undefined> = process
     USDG_ADDRESS: pick("USDG_ADDRESS"),
     WETH_ADDRESS: pick("WETH_ADDRESS"),
     PRICE_POOL_ADDRESS: pick("PRICE_POOL_ADDRESS"),
+    AGENT_WALLET_FACTORY:
+      c.AGENT_WALLET_FACTORY ?? (c.NODERUNE_NETWORK === "mainnet" ? MAINNET_AGENT_WALLET_FACTORY : undefined),
   };
 }

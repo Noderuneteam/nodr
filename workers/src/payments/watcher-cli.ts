@@ -48,7 +48,11 @@ async function main(): Promise<void> {
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
 
-  log("start", { chainId, receiver: config.PAYMENT_RECEIVER_ADDRESS });
+  log("start", {
+    chainId,
+    receiver: config.PAYMENT_RECEIVER_ADDRESS,
+    agentWalletFactory: config.AGENT_WALLET_FACTORY ?? "none",
+  });
   let backoff = POLL_MS;
   while (!stopping) {
     try {
