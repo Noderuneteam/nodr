@@ -34,6 +34,7 @@ If you use the app again, it asks for a new permission. Give it the exact amount
 
 - **Tokens you don’t hold.** We check the ones in your wallet only.
 - **Very rare tokens.** We look at the 10,000 tokens people give permissions for most. The page says how many were left out. USDG, WETH and $NODR are always checked.
+- **Tokens that give no answer.** Some broken or hostile tokens can’t be read. The page counts them, because we know nothing about them.
 - **Rare apps from long ago.** We read the history of the chain from the newest block back. The page names the date up to which it is complete. Before that date you see the common apps only.
 - **NFTs.** Permissions for collections are not in the list yet.
 - **Permissions inside Permit2.** Many apps share this contract, and it keeps a list of its own. If you end the permission you gave to Permit2 itself, none of those can take that token any more.

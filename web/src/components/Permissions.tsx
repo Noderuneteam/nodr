@@ -96,10 +96,11 @@ export default function Permissions() {
           text: "Your wallet has no answer yet. Check again in a minute to see if it is gone.",
         });
       // Some wallets let people edit the number before they confirm, so the chain has the last word.
-      const now = await read(report.address).catch(() => null);
-      if (!now) return row({ phase: "idle", text: "It went through. Check again in a minute to be sure." });
-      const left = now.permissions.find((x) => keyOf(x) === key);
-      if (left)
+      // Only the token's own answer of exactly 0 counts. No answer is not a yes.
+      const now = await w.allowance(p.token as Address, report.address as Address, p.spender as Address);
+      if (now === null)
+        return row({ phase: "idle", text: "It went through. Check again in a minute to be sure." });
+      if (now > 0n)
         return row({
           phase: "idle",
           bad: true,
@@ -203,14 +204,20 @@ function Summary({ report: r, left, danger }: { report: Report; left: number; da
   return (
     <>
       <p className="finding-word" data-level={danger ? "high" : undefined}>
-        {left === 0 ? "None found" : `${left} open ${left === 1 ? "permission" : "permissions"}`}
+        {left === 0
+          ? r.complete
+            ? "None found"
+            : "Not fully checked"
+          : `${left} open ${left === 1 ? "permission" : "permissions"}`}
       </p>
       <p>
         {danger
           ? `${danger === 1 ? "One of them looks" : `${danger} of them look`} dangerous. Start at the top of the list.`
           : left
             ? "Keep the ones of apps you still use. Take back the rest."
-            : "We found no address that may take the tokens this wallet holds."}
+            : r.complete
+              ? "We found no address that may take the tokens this wallet holds."
+              : "We found none, but some answers were missing. That is not an all-clear. Check again in a minute."}
       </p>
       <p className="aside">
         We looked at {r.tokensRead.toLocaleString("en-US")} tokens; this wallet holds{" "}
@@ -218,7 +225,9 @@ function Summary({ report: r, left, danger }: { report: Report; left: number; da
         {r.tokensLeftOut > 0 &&
           `Not looked at: the ${r.tokensLeftOut.toLocaleString("en-US")} tokens with the fewest permissions. `}
         {since && `Permissions from before ${since} show only if the app is a common one. `}
-        {!r.complete && "Some answers were missing, so the list can be too short. "}
+        {r.tokensUnread > 0 &&
+          `${r.tokensUnread.toLocaleString("en-US")} gave no usable answer, so we know nothing about them. `}
+        {!r.complete && left > 0 && "Some answers were missing, so the list can be too short. "}
         NFTs are not included.
       </p>
     </>

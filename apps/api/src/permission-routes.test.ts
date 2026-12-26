@@ -32,6 +32,8 @@ interface Token {
   decimals: number;
   balance: bigint;
   allowed: Record<string, bigint>;
+  /** It does not say what may be taken. */
+  silent?: boolean;
 }
 let tokens: Record<string, Token>;
 let calls: number;
@@ -46,6 +48,7 @@ function answer(target: string, data: Hex) {
   const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data });
   const word = (v: bigint) => bool(true, encodeAbiParameters([{ type: "uint256" }], [v]));
   if (functionName === "balanceOf") return word(t.balance);
+  if (functionName === "allowance" && t.silent) return bool(false, "0x");
   if (functionName === "allowance") return word(t.allowed[String(args![1]).toLowerCase()] ?? 0n);
   if (functionName === "decimals") return word(BigInt(t.decimals));
   return bool(true, encodeAbiParameters([{ type: "string" }], [t.symbol]));
@@ -160,6 +163,34 @@ it("reads around a token that breaks the whole batch, and remembers it", async (
   calls = 0;
   expect((await ask({ address: ME })).body.complete).toBe(true);
   expect(calls).toBeLessThanOrEqual(cost);
+});
+
+it("treats a missing answer as unknown, not as zero", async () => {
+  // FAKE and HOSTILE are no working tokens in this setup.
+  expect((await ask({ address: ME })).body).toMatchObject({ complete: true, tokensUnread: 2 });
+  tokens[MEME]!.silent = true;
+  const { body } = await ask({ address: ME });
+  expect(body.permissions.map((p) => p.symbol)).toEqual(["USDG"]);
+  expect(body.complete).toBe(false);
+});
+
+it("a token with a flood of fake permissions cannot hide the real ones", async () => {
+  const SPAM = at(0xa5);
+  tokens[SPAM] = { symbol: "SPAM", decimals: 18, balance: 1n, allowed: {} };
+  await db.query("INSERT INTO permission_tokens (token, seen) VALUES ($1, 1000000)", [SPAM]);
+  await db.query(
+    "INSERT INTO token_spenders (token, spender, seen) SELECT $1, '0x' || lpad(to_hex(n + 1000000), 40, '0'), 1000 FROM generate_series(1, 25000) AS n",
+    [SPAM],
+  );
+  // A listed address is read even when it is the rarest of them all.
+  await addThreat(db, { kind: "address", value: SCAM, reason: "drainer", source: "manual" });
+  await db.query("INSERT INTO token_spenders (token, spender, seen) VALUES ($1, $2, 1)", [SPAM, SCAM]);
+  tokens[SPAM].allowed[SCAM] = 1n;
+  const { status, body } = await ask({ address: ME });
+  expect(status).toBe(200);
+  expect(body.permissions.map((p) => p.symbol)).toEqual(["SPAM", "MEME", "USDG"]);
+  expect(body.complete).toBe(false);
+  expect(calls).toBeLessThan(15);
 });
 
 it("says how many tokens it did not look at", async () => {

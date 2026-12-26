@@ -132,6 +132,19 @@ export async function landed(hash: Hex): Promise<boolean | null> {
   return null;
 }
 
+/** What `spender` may still take, asked from the token itself. Null: no usable answer. */
+export async function allowance(token: Address, owner: Address, spender: Address): Promise<bigint | null> {
+  try {
+    const provider = (await getAccount(config).connector?.getProvider()) as
+      { request(a: { method: string; params: unknown[] }): Promise<unknown> } | undefined;
+    const data = encodeFunctionData({ abi: erc20Abi, functionName: "allowance", args: [owner, spender] });
+    const out = await provider?.request({ method: "eth_call", params: [{ to: token, data }, "latest"] });
+    return typeof out === "string" && /^0x[0-9a-f]{64}$/i.test(out) ? BigInt(out) : null;
+  } catch {
+    return null;
+  }
+}
+
 const refused = (err: unknown): boolean => {
   for (
     let e = err as { code?: unknown; name?: unknown; cause?: unknown } | undefined, i = 0;

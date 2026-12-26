@@ -79,12 +79,36 @@ export async function permissionTokens(
   return { tokens: rows.map((r) => r.token), total: Number(all.rows[0]!.n) };
 }
 
-/** Every address that was ever allowed to take one of these tokens, the common ones first. */
-export async function spendersOf(q: Queryable, tokens: string[], limit: number): Promise<SpenderCount[]> {
-  const { rows } = await q.query<{ token: string; spender: string; seen: string }>(
-    `SELECT token, spender, seen::text AS seen FROM token_spenders
-     WHERE token = ANY($1::text[]) ORDER BY seen DESC, token, spender LIMIT $2`,
-    [tokens.map((t) => t.toLowerCase()), limit],
+/**
+ * The addresses that were ever allowed to take one of these tokens. Anyone can make a token with
+ * thousands of fake permissions and send it around, so a token gets at most `perToken` places, and
+ * when `limit` is short every token gets its first ones before any token gets more. Addresses on the
+ * threat list come first. `cut` says that some were left out.
+ */
+export async function spendersOf(
+  q: Queryable,
+  tokens: string[],
+  limit: number,
+  perToken = limit,
+): Promise<{ pairs: SpenderCount[]; cut: boolean }> {
+  const { rows } = await q.query<{ token: string; spender: string; seen: string; found: string }>(
+    `WITH ranked AS (
+       SELECT s.token, s.spender, s.seen, count(*) OVER () AS found,
+              row_number() OVER (
+                PARTITION BY s.token ORDER BY (t.value IS NOT NULL) DESC, s.seen DESC, s.spender
+              ) AS place
+       FROM token_spenders s
+       LEFT JOIN (
+         SELECT DISTINCT value FROM threat_entries WHERE kind = 'address' AND delisted_at IS NULL
+       ) t ON t.value = s.spender
+       WHERE s.token = ANY($1::text[])
+     )
+     SELECT token, spender, seen::text AS seen, found::text AS found FROM ranked
+     WHERE place <= $3 ORDER BY place, seen DESC, token LIMIT $2`,
+    [tokens.map((t) => t.toLowerCase()), limit, perToken],
   );
-  return rows.map((r) => ({ token: r.token, spender: r.spender, seen: Number(r.seen) }));
+  return {
+    pairs: rows.map((r) => ({ token: r.token, spender: r.spender, seen: Number(r.seen) })),
+    cut: rows.length > 0 && Number(rows[0]!.found) > rows.length,
+  };
 }

@@ -21,6 +21,7 @@ export interface Report {
   permissions: Permission[];
   tokensRead: number;
   tokensLeftOut: number;
+  tokensUnread: number;
   tokensHeld: number;
   since: number | null;
   complete: boolean;

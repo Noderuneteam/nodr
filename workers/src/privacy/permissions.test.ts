@@ -36,7 +36,7 @@ function chain(head: bigint, most = 1_000_000n) {
   };
   return s;
 }
-const total = async () => (await spendersOf(db, [A, B], 100)).reduce((n, r) => n + r.seen, 0);
+const total = async () => (await spendersOf(db, [A, B], 100)).pairs.reduce((n, r) => n + r.seen, 0);
 
 it("reads every block exactly once, from the newest back to the first", async () => {
   const source = chain(999n, 100n);
