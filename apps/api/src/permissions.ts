@@ -82,8 +82,15 @@ const PAIRS_PER_TOKEN = 1_000;
 const BATCH = 1_000;
 const MAX_CALLS = 120;
 const PLAIN_SYMBOL = /^[A-Za-z0-9$_.+-]{1,16}$/;
-/** The batch itself broke, which one token in it can cause. Anything else is the RPC's own trouble. */
-export const BROKE = /gas|revert|execution|response size|too large/i;
+const BROKE = /gas|revert|execution|response size|too large/i;
+/**
+ * The batch itself broke, which one token in it can cause. Anything else is the RPC's own trouble. Only the
+ * node's own words count: the full message repeats our request, which has the word "gas" in it.
+ */
+export function brokeIt(err: unknown): boolean {
+  const e = err as { details?: string; shortMessage?: string; message?: string };
+  return BROKE.test(e.details || e.shortMessage || e.message || "");
+}
 
 interface Call {
   to: Address;
@@ -130,8 +137,7 @@ function batcher(reads: PermissionReads) {
       const out = decodeFunctionResult({ abi: multicall3Abi, functionName: "aggregate3", data });
       return out.map((r) => (r.success ? r.returnData : null));
     } catch (err) {
-      const text = `${(err as { details?: string }).details ?? ""} ${(err as Error).message}`;
-      if (!BROKE.test(text)) throw new PermissionsUnavailableError("the chain did not answer");
+      if (!brokeIt(err)) throw new PermissionsUnavailableError("the chain did not answer");
       if (list.length === 1) {
         if (!again) return run(list, true);
         if (breakers.size > 5_000) breakers.clear();

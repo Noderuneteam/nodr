@@ -422,7 +422,14 @@ export const OPENAPI = {
           market: {
             type: ["object", "null"],
             description: "The largest Uniswap market. Null: none was found, so no sale was tested.",
-            properties: { name: { type: "string" }, address: { type: "string" } },
+            properties: {
+              name: { type: "string" },
+              address: { type: "string" },
+              ownCode: {
+                type: ["boolean", "null"],
+                description: "True: the market runs code of its own, which is not tested. Null: unknown.",
+              },
+            },
           },
           sale: {
             type: ["object", "null"],

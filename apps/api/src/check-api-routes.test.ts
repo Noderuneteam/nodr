@@ -96,13 +96,17 @@ const build = (open = true) =>
           },
           tokenCheck: {
             call: chainCall,
-            getCode: async (a) => (a === EOA ? "0x" : "0x6080"),
+            getCode: async (a) => {
+              if (down) throw new Error("down");
+              return a === EOA ? "0x" : "0x6080";
+            },
             getSlot: async () => word(0n),
             blockTime: async () => 1_700_000_000,
             head: async () => 1_000n,
             simulate: async () => [[], []],
             transfers: async () => [],
             receiptLogs: async () => [],
+            poolOf: async () => null,
           },
         }
       : {}),
@@ -292,7 +296,8 @@ it("checks a token, and never turns trouble into an answer", async () => {
       body: { error: "invalid_request" },
     });
   down = true;
-  expect(await ask("v1/token", 1, { address: TOKEN })).toMatchObject({
+  // Not the token from above: its answer is kept for a minute.
+  expect(await ask("v1/token", 1, { address: EOA })).toMatchObject({
     status: 503,
     body: { error: "token_unavailable" },
   });

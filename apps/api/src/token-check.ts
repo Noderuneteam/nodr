@@ -18,7 +18,7 @@ import {
 import { MAINNET } from "@noderune/chain";
 import { listedAddresses, type Db } from "@noderune/db";
 import { classifyCode, PERMIT2, type Severity, type Verdict } from "@noderune/security";
-import { BROKE, symbolOf } from "./permissions.js";
+import { brokeIt, symbolOf } from "./permissions.js";
 
 /** One call of a simulation, and what came back. */
 export interface SimStep {
@@ -48,7 +48,14 @@ export interface TokenReads {
   simulate(now: SimStep[], later: SimStep[]): Promise<[SimAnswer[], SimAnswer[]]>;
   /** Null when the range holds more than the RPC gives at once. */
   transfers(token: Address, fromBlock: bigint, toBlock: bigint): Promise<TokenTransfer[] | null>;
-  receiptLogs(tx: Hex): Promise<{ address: string; topic: string | undefined }[]>;
+  receiptLogs(tx: Hex): Promise<{ address: string; topics: readonly Hex[]; data: Hex }[]>;
+  /** The two coins of a Uniswap v4 market, and the code it runs. Null: we could not find out. */
+  poolOf(id: Hex): Promise<PoolKey | null>;
+}
+export interface PoolKey {
+  currency0: Address;
+  currency1: Address;
+  hooks: Address;
 }
 
 export interface TokenOptions {
@@ -70,7 +77,8 @@ export interface TokenReport {
   known: boolean;
   verdict: Verdict;
   findings: TokenFinding[];
-  market: { name: string; address: Address } | null;
+  /** `ownCode`: the market runs code of its own, which we do not test. Null: unknown. */
+  market: { name: string; address: Address; ownCode: boolean | null } | null;
   /** The sale we simulated. Null: it could not be tried. Shares are in hundredths of a percent. */
   sale: {
     canSell: boolean;
@@ -101,19 +109,17 @@ const factoryAbi = parseAbi([
   "function getPair(address a, address b) view returns (address)",
 ]);
 const ownerAbi = parseAbi(["function owner() view returns (address)"]);
-const SWAPS = new Set(
-  [
-    parseAbiItem(
-      "event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)",
-    ),
-    parseAbiItem(
-      "event Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)",
-    ),
-    parseAbiItem(
-      "event Swap(address indexed sender, uint256 amount0In, uint256 amount1In, uint256 amount0Out, uint256 amount1Out, address indexed to)",
-    ),
-  ].map((e) => encodeEventTopics({ abi: [e] })[0] as string),
-);
+const [V4_SWAP, V3_SWAP, V2_SWAP] = [
+  parseAbiItem(
+    "event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)",
+  ),
+  parseAbiItem(
+    "event Swap(address indexed sender, address indexed recipient, int256 amount0, int256 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick)",
+  ),
+  parseAbiItem(
+    "event Swap(address indexed sender, uint256 amount0In, uint256 amount1In, uint256 amount0Out, uint256 amount1Out, address indexed to)",
+  ),
+].map((e) => encodeEventTopics({ abi: [e] })[0]!) as [Hex, Hex, Hex];
 
 const IMPLEMENTATION_SLOT: Hex = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
 const BEACON_SLOT: Hex = "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50";
@@ -183,7 +189,7 @@ export function powersIn(code: string): string[] {
   return POWER_CODES.filter(([, codes]) => codes.some(has)).map(([what]) => what);
 }
 
-const WINDOWS = [20_000n, 600_000n, 9_000_000n];
+const WINDOWS = [100_000n, 9_000_000n];
 const HOLDERS = 4;
 const uint = (data: Hex | null | undefined) => (data && data.length >= 66 ? BigInt(data.slice(0, 66)) : null);
 const asAddress = (data: Hex | null | undefined): Address | null =>
@@ -228,7 +234,7 @@ export async function checkToken(
         r.success ? r.returnData : null,
       );
     } catch (err) {
-      if (broke(err)) return list.map(() => null);
+      if (brokeIt(err)) return list.map(() => null);
       return down(err);
     }
   };
@@ -241,11 +247,13 @@ export async function checkToken(
   const lookups = quotes.flatMap((q) => [
     ...[100, 500, 3000, 10000].map((fee) => ({
       name: "Uniswap v3",
+      quote: q,
       to: V3_FACTORY,
       data: encodeFunctionData({ abi: factoryAbi, functionName: "getPool", args: [token, q, fee] }),
     })),
     {
       name: "Uniswap v2",
+      quote: q,
       to: V2_FACTORY,
       data: encodeFunctionData({ abi: factoryAbi, functionName: "getPair", args: [token, q] }),
     },
@@ -258,10 +266,10 @@ export async function checkToken(
   ]);
   if (found.every((f) => f === null)) down();
   const places = [
-    { name: "Uniswap v4", address: POOL_MANAGER },
+    { name: "Uniswap v4", address: POOL_MANAGER, quote: null },
     ...found.flatMap((f, i) => {
       const address = asAddress(f);
-      return address ? [{ name: lookups[i]!.name, address }] : [];
+      return address ? [{ name: lookups[i]!.name, address, quote: lookups[i]!.quote }] : [];
     }),
   ];
 
@@ -286,7 +294,8 @@ export async function checkToken(
   const powers = powersIn(code! + ((behind && (await reads.getCode(behind).catch(down))) ?? "").slice(2));
   const ownerAnswer = facts[2];
   const owner = asAddress(ownerAnswer);
-  const givenUp = ownerAnswer !== null && (owner === null || owner.toLowerCase() === DEAD);
+  // Only a plain zero, or the dead address, means that nobody is left. Any other strange answer is a warning.
+  const givenUp = (ownerAnswer?.length === 66 && BigInt(ownerAnswer) === 0n) || owner?.toLowerCase() === DEAD;
 
   // ---- Can it be sold ----
   // These are the widest reads, so the first to be refused on a busy day. The test of a sale goes on
@@ -297,13 +306,14 @@ export async function checkToken(
         trySale(reads, batch, token, market, recent ?? []),
         findSale(
           reads,
-          stock.filter((p) => p.held > 0n).map((p) => p.address),
+          token,
+          stock.filter((p) => p.held > 0n),
           recent ?? [],
         ).catch(() => undefined),
       ])
     : [null, null];
   const recentRead = recent !== null && lastSold !== undefined;
-  const lastSale = lastSold ?? null;
+  const lastSale = lastSold?.at ?? null;
 
   // ---- What it means ----
   const knownAs = o.known.find((k) => k.address.toLowerCase() === token.toLowerCase());
@@ -358,7 +368,7 @@ export async function checkToken(
       add(
         "COST_ON_SALE",
         costly(sale.lostOnSale),
-        `${percent(sale.lostOnSale)} of what you sell is lost on the way to the market.`,
+        `Up to ${percent(sale.lostOnSale)} of what you sell is lost on the way to the market.`,
       );
     const stuck = sale.holdersTried - sale.holdersCanSell;
     if (stuck > 0)
@@ -373,8 +383,20 @@ export async function checkToken(
         "warn",
         "We could not read its newest transfers just now, so we don’t know when it was last sold. Check again in a minute.",
       );
-    else if (lastSale === null)
-      add("NO_SALE_SEEN", unlessKnown("warn"), "Among its newest transfers we saw no real sale by anyone.");
+    else {
+      if (lastSale === null)
+        add(
+          "NO_SALE_SEEN",
+          unlessKnown("warn"),
+          "Among its newest transfers we could not confirm a real sale by anyone.",
+        );
+      if (sale.holdersTried === 0)
+        add(
+          "NO_HOLDER_TESTED",
+          unlessKnown("warn"),
+          "We found no recent holder to test, so we don’t know if people get stuck after they buy.",
+        );
+    }
   }
   if (codeCanChange)
     add("CODE_CAN_CHANGE", unlessKnown("warn"), "Its code can be swapped for other code at any time.");
@@ -401,7 +423,13 @@ export async function checkToken(
     known: !!knownAs,
     verdict: worst === "block" ? "BLOCK" : worst === "warn" ? "WARN" : "ALLOW",
     findings,
-    market: traded ? { name: market.name, address: getAddress(market.address) } : null,
+    market: traded
+      ? {
+          name: market.name,
+          address: getAddress(market.address),
+          ownCode: market.quote ? false : (lastSold?.ownCode ?? null),
+        }
+      : null,
     sale,
     lastSale,
     recentRead,
@@ -410,9 +438,6 @@ export async function checkToken(
     codeCanChange,
   };
 }
-
-const broke = (err: unknown) =>
-  BROKE.test(`${(err as { details?: string }).details ?? ""} ${(err as Error).message}`);
 
 const listText = (parts: string[]) =>
   parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
@@ -426,7 +451,7 @@ async function newest(reads: TokenReads, token: Address): Promise<TokenTransfer[
     const got = await back(blocks);
     // Too much for one answer: what a shorter look back finds has to do.
     if (got === null) {
-      if (blocks === WINDOWS[0]) best = (await back(1_000n)) ?? (await back(50n)) ?? [];
+      if (blocks === WINDOWS[0]) best = (await back(2_000n)) ?? (await back(50n)) ?? [];
       break;
     }
     best = got;
@@ -446,7 +471,7 @@ async function trySale(
   const skip = new Set([zeroAddress, DEAD, token.toLowerCase(), market.address.toLowerCase()]);
   const people = [...new Set(recent.map((t) => t.to.toLowerCase()))]
     .filter((a) => !skip.has(a))
-    .slice(0, 12) as Address[];
+    .slice(0, 60) as Address[];
   const held = people.length ? await batch(people.map((p) => ({ to: token, data: balanceOf(p) }))) : [];
   const holders = people
     .map((address, i) => ({ address, part: (uint(held[i]) ?? 0n) / 4n }))
@@ -481,7 +506,7 @@ async function trySale(
       later,
     );
   } catch (err) {
-    if (broke(err)) return null;
+    if (brokeIt(err)) return null;
     throw new TokenUnavailableError("the chain did not answer", { cause: err });
   }
   // What arrived counts, not what the token claims: some answer "true" and move nothing.
@@ -496,33 +521,65 @@ async function trySale(
   const plain = arrived(0, 2);
   const throughApp = arrived(2, 5);
   const worst = plain < throughApp ? plain : throughApp;
+  // Someone who gets next to nothing for it is as stuck as someone who can't sell at all.
+  const holderLoss = holders.map((h, i) => lost(h.part, arrived(5 + i * 2, 7 + i * 2)));
+  const free = holderLoss.filter((l) => l < 5_000);
   const lostOnBuy = lost(bought, got);
   return {
     // With less than half left there was not enough to try both ways of selling.
     canSell: worst > 0n || (lostOnBuy > 5_000 && plain > 0n),
     lostOnBuy,
-    lostOnSale: worst > 0n ? lost(part, worst) : 0,
+    lostOnSale: Math.max(worst > 0n ? lost(part, worst) : 0, ...free),
     holdersTried: holders.length,
-    holdersCanSell: holders.filter((_, i) => arrived(5 + i * 2, 7 + i * 2) > 0n).length,
+    holdersCanSell: free.length,
   };
 }
 
-/** A transfer to the market can be faked in the token's own events; the market's own record of a trade can't. */
+interface Place {
+  address: Address;
+  /** The other coin of a v2 or v3 market. Null: Uniswap v4, where all markets share one address. */
+  quote: Address | null;
+}
+
+/**
+ * A token can write any transfer it likes into its own events. So a sale counts only if the market's own
+ * record says that this very token went in, and not some other trade in the same transaction.
+ */
 async function findSale(
   reads: TokenReads,
-  markets: Address[],
+  token: Address,
+  places: Place[],
   recent: TokenTransfer[],
-): Promise<number | null> {
-  const official = new Set(markets.map((m) => m.toLowerCase()));
+): Promise<{ at: number; ownCode: boolean | null } | null> {
+  const official = new Map(places.map((p) => [p.address.toLowerCase(), p]));
+  const me = token.toLowerCase();
+  const signed = (data: Hex, i: number) =>
+    BigInt.asIntN(256, BigInt(`0x${data.slice(2 + i * 64, 66 + i * 64)}`));
   const seen = new Set<Hex>();
   for (const t of recent) {
-    const market = t.to.toLowerCase();
-    if (!official.has(market) || seen.has(t.tx)) continue;
+    const place = official.get(t.to.toLowerCase());
+    if (!place || seen.has(t.tx)) continue;
     if (seen.size === 4) break;
     seen.add(t.tx);
-    const logs = await reads.receiptLogs(t.tx);
-    if (logs.some((l) => l.address.toLowerCase() === market && SWAPS.has(l.topic ?? "")))
-      return reads.blockTime(t.block);
+    const logs = (await reads.receiptLogs(t.tx)).filter(
+      (l) => l.address.toLowerCase() === place.address.toLowerCase() && l.data.length >= 2 + 2 * 64,
+    );
+    for (const l of logs) {
+      if (place.quote) {
+        const mine = me < place.quote.toLowerCase() ? 0 : 1;
+        // Both count what came in as a number above zero.
+        if ((l.topics[0] === V3_SWAP || l.topics[0] === V2_SWAP) && signed(l.data, mine) > 0n)
+          return { at: await reads.blockTime(t.block), ownCode: false };
+        continue;
+      }
+      if (l.topics[0] !== V4_SWAP || !l.topics[1]) continue;
+      const pool = await reads.poolOf(l.topics[1]);
+      if (!pool) continue;
+      const mine = [pool.currency0, pool.currency1].findIndex((x) => x.toLowerCase() === me);
+      // Uniswap v4 counts from the trader's side: what they pay is below zero.
+      if (mine >= 0 && signed(l.data, mine) < 0n)
+        return { at: await reads.blockTime(t.block), ownCode: BigInt(pool.hooks) !== 0n };
+    }
   }
   return null;
 }

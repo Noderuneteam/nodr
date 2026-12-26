@@ -6,7 +6,7 @@ export interface TokenReport {
   known: boolean;
   verdict: "ALLOW" | "WARN" | "BLOCK";
   findings: { code: string; severity: "info" | "warn" | "block"; message: string }[];
-  market: { name: string; address: string } | null;
+  market: { name: string; address: string; ownCode: boolean | null } | null;
   sale: {
     canSell: boolean;
     lostOnBuy: number;
@@ -49,7 +49,7 @@ export function facts(r: TokenReport, now?: number): { ask: string; answer: stri
   const cost = s
     ? [
         s.lostOnBuy > 0 && `${percent(s.lostOnBuy)} when you buy`,
-        s.canSell && s.lostOnSale > 0 && `${percent(s.lostOnSale)} when you sell`,
+        s.canSell && s.lostOnSale > 0 && `up to ${percent(s.lostOnSale)} when you sell`,
       ].filter(Boolean)
     : [];
   const rules = [
@@ -95,7 +95,9 @@ export function facts(r: TokenReport, now?: number): { ask: string; answer: stri
     },
     {
       ask: "Where did we test it?",
-      answer: r.market ? `On its largest ${r.market.name} market.` : "We found no Uniswap market for it.",
+      answer: !r.market
+        ? "We found no Uniswap market for it."
+        : `On its largest ${r.market.name} market.${r.market.ownCode ? " The market runs code of its own, which can take a fee or refuse a trade. We don’t test that code." : ""}`,
     },
   ];
 }

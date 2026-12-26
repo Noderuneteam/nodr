@@ -58,7 +58,8 @@ async function main(): Promise<void> {
   // Only the first RPC: a backup that refuses past blocks would hide that the first one only wanted a
   // smaller range, and the report would fail instead of being read in halves.
   const [history] = createPinnedClients(config.NODERUNE_NETWORK, parseRpcUrls(config.RPC_URLS));
-  const footprintReader = viemLogReader(history!, createPacer(2_000));
+  const wideReads = createPacer(2_000);
+  const footprintReader = viemLogReader(history!, wideReads);
   log(ai ? "ai.ready" : "ai.disabled", ai ? { provider: ai.label, tier: ai.tier } : {});
 
   const guard = loadGuard(client);
@@ -160,7 +161,7 @@ async function main(): Promise<void> {
       getCode: (address) => client.getCode({ address }),
       blockTime: async (block) => Number((await client.getBlock({ blockNumber: block })).timestamp),
     },
-    tokenCheck: tokenReads(client, history!),
+    tokenCheck: tokenReads(client, history!, wideReads),
     ...(guard ? { guard } : {}),
     ...(ai ? { ai } : {}),
     compute: loadComputeConfig(),

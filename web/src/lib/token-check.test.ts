@@ -7,7 +7,7 @@ const report: TokenReport = {
   known: false,
   verdict: "ALLOW",
   findings: [],
-  market: { name: "Uniswap v4", address: "0x00000000000000000000000000000000000000b1" },
+  market: { name: "Uniswap v4", address: "0x00000000000000000000000000000000000000b1", ownCode: false },
   sale: { canSell: true, lostOnBuy: 0, lostOnSale: 0, holdersTried: 4, holdersCanSell: 4 },
   lastSale: 1_000,
   recentRead: true,
@@ -40,12 +40,14 @@ describe("the token check in words", () => {
     const none = answers({ sale: null, market: null, lastSale: null });
     expect(none.slice(0, 2)).toEqual(["We could not test it.", "We could not test it."]);
     expect(answers({ lastSale: null, recentRead: false })[2]).toMatch(/could not read/);
+    const market = { ...report.market!, ownCode: true };
+    expect(answers({ market })[4]).toMatch(/code of its own.*don’t test that code/);
   });
   it("counts the holders who are stuck, and the cost", () => {
     const sale = { canSell: true, lostOnBuy: 500, lostOnSale: 1_250, holdersTried: 4, holdersCanSell: 1 };
     expect(answers({ sale })[0]).toMatch(/Of 4 recent holders, 1 could\.$/);
     expect(answers({ sale })[1]).toBe(
-      "5% when you buy, 12.5% when you sell. The market’s own fee comes on top.",
+      "5% when you buy, up to 12.5% when you sell. The market’s own fee comes on top.",
     );
   });
 });

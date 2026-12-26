@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   decodeFunctionData,
   encodeAbiParameters,
@@ -21,6 +21,7 @@ import {
   NotATokenError,
   powersIn,
   TokenUnavailableError,
+  type PoolKey,
   type TokenReads,
 } from "./token-check.js";
 
@@ -51,7 +52,9 @@ let t: {
   /** What of an amount arrives. Null: it reverts. */
   moves: (from: string, to: string, amount: bigint, by: string, late: boolean) => bigint | null;
   logs: "ok" | "wide" | "down";
-  realSale: boolean;
+  receipt: { address: Address; topics: Hex[]; data: Hex }[];
+  pool: PoolKey | null;
+  ownerSays: Hex | null;
 };
 let trouble: Error | null;
 let spies: { fresh: string[] };
@@ -64,6 +67,7 @@ function view(to: string, data: Hex): Hex | null {
   if (to.toLowerCase() !== TOKEN.toLowerCase()) return null;
   if (functionName === "symbol") return encodeAbiParameters([{ type: "string" }], [t.symbol]);
   if (functionName === "totalSupply") return word(10n ** 9n);
+  if (functionName === "owner" && t.ownerSays) return t.ownerSays;
   if (functionName === "owner") return t.owner ? word(BigInt(t.owner)) : null;
   if (functionName === "balanceOf") return word(balance(String(args![0])));
   return null;
@@ -126,9 +130,15 @@ const reads: TokenReads = {
       { from: HOLDER, to: PM, tx: "0x02", block: 20n },
     ];
   },
-  receiptLogs: async () =>
-    t.realSale ? [{ address: PM, topic: V4_SWAP }] : [{ address: TOKEN, topic: V4_SWAP }],
+  receiptLogs: async () => t.receipt,
+  poolOf: async () => t.pool,
 };
+/** What the market writes down about a trade: the amounts of its two coins, seen from the trader. */
+const swap = (address: Address, amount0: bigint, amount1: bigint) => ({
+  address,
+  topics: [V4_SWAP, word(77n)] as Hex[],
+  data: encodeAbiParameters([{ type: "int128" }, { type: "int128" }], [amount0, amount1]),
+});
 const check = () =>
   checkToken(db, reads, { weth: WETH, usdg: USDG, known: [{ address: USDG, symbol: "USDG" }] }, TOKEN);
 const codes = (r: { findings: { code: string }[] }) => r.findings.map((f) => f.code);
@@ -148,7 +158,9 @@ beforeEach(async () => {
     ]),
     moves: (_f, _t, amount) => amount,
     logs: "ok",
-    realSale: true,
+    receipt: [swap(PM, 5n, -100n)],
+    pool: { currency0: zeroAddress, currency1: TOKEN, hooks: zeroAddress },
+    ownerSays: null,
   };
 });
 afterEach(() => db.close());
@@ -158,7 +170,7 @@ describe("a token before you buy it", () => {
     const r = await check();
     expect(r).toMatchObject({
       verdict: "ALLOW",
-      market: { name: "Uniswap v4", address: PM },
+      market: { name: "Uniswap v4", address: PM, ownCode: false },
       sale: { canSell: true, lostOnBuy: 0, lostOnSale: 0, holdersTried: 1, holdersCanSell: 1 },
       lastSale: 1_700_000_000,
     });
@@ -217,10 +229,22 @@ describe("a token before you buy it", () => {
   });
 
   it("believes the market's own record of a sale, not the token's", async () => {
-    t.realSale = false;
-    const r = await check();
-    expect(r).toMatchObject({ verdict: "WARN", lastSale: null, recentRead: true });
-    expect(codes(r)).toContain("NO_SALE_SEEN");
+    const real = { receipt: t.receipt, pool: t.pool };
+    const fakes: Partial<typeof t>[] = [
+      { receipt: [swap(TOKEN, 5n, -100n)] },
+      { receipt: [swap(PM, -5n, 100n)] }, // Somebody bought it.
+      { pool: { currency0: zeroAddress, currency1: USDG, hooks: zeroAddress } }, // Another token was sold.
+      { pool: null },
+      { receipt: [] },
+    ];
+    for (const fake of fakes) {
+      Object.assign(t, real, fake);
+      const r = await check();
+      expect(r).toMatchObject({ verdict: "WARN", lastSale: null, recentRead: true });
+      expect(codes(r)).toContain("NO_SALE_SEEN");
+    }
+    Object.assign(t, real, { pool: { ...real.pool!, hooks: at(0xf2) } });
+    expect(await check()).toMatchObject({ lastSale: 1_700_000_000, market: { ownCode: true } });
   });
 
   it("still tests a sale when the newest transfers can't be read, and says so", async () => {
@@ -242,6 +266,41 @@ describe("a token before you buy it", () => {
     t.code = "0x6001";
     t.slot = word(BigInt(at(0xf1)));
     expect(await check()).toMatchObject({ verdict: "WARN", codeCanChange: true });
+  });
+
+  it("does not blame the token when the network is busy", async () => {
+    // As viem reports it: the message repeats the request, and that has the word "gas" in it.
+    const busy = Object.assign(new Error('HTTP request failed. Request body: {"gas":"0x2dc6c0"}'), {
+      details: "Too Many Requests",
+    });
+    const simulate = vi.spyOn(reads, "simulate").mockRejectedValue(busy);
+    await expect(check()).rejects.toThrow(TokenUnavailableError);
+    simulate.mockRejectedValue(Object.assign(new Error("RPC Request failed."), { details: "out of gas" }));
+    expect(codes(await check())).toContain("NOT_TESTED");
+    simulate.mockRestore();
+  });
+
+  it("only a plain zero means that the owner is gone", async () => {
+    t.code = `0x60016340c10f1914`;
+    for (const strange of ["0x", word(2n ** 200n), `${word(0n)}00`, "0x00"] as Hex[]) {
+      t.ownerSays = strange;
+      expect(await check(), strange).toMatchObject({ verdict: "WARN", owner: null });
+    }
+    t.ownerSays = word(BigInt("0x000000000000000000000000000000000000dead"));
+    expect((await check()).verdict).toBe("ALLOW");
+  });
+
+  it("says when there was no holder to test, and counts what holders lose", async () => {
+    t.balances.delete(HOLDER.toLowerCase());
+    expect(codes(await check())).toContain("NO_HOLDER_TESTED");
+    t.balances.set(HOLDER.toLowerCase(), 40_000n);
+    const holdersPay = (part: bigint) => {
+      t.moves = (from, _to, amount) => (from === HOLDER.toLowerCase() ? amount / part : amount);
+    };
+    holdersPay(100n);
+    expect(await check()).toMatchObject({ verdict: "BLOCK", sale: { canSell: true, holdersCanSell: 0 } });
+    t.moves = (from, _to, amount) => (from === HOLDER.toLowerCase() ? (amount * 7n) / 10n : amount);
+    expect(await check()).toMatchObject({ verdict: "WARN", sale: { lostOnSale: 3_000, holdersCanSell: 1 } });
   });
 
   it("does not take half of two numbers for a function", () => {

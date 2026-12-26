@@ -27,7 +27,7 @@ Everything happens in a simulation of the newest block. Nothing is bought, and n
 
 We count what really arrives. A token that says “done” and moves nothing fails the test.
 
-We also look at the newest transfers for a sale that really happened, and confirm it with the market’s own record.
+A clever token can try to notice that it is being tested. So we also look for a sale that really happened, and count it only if the market’s own record says that this token was sold.
 
 ## Who can change the rules
 
@@ -40,7 +40,7 @@ Large, honest tokens have such functions too. Stock Tokens and USDG are run by c
 - **The price.** A token that can be sold can still fall to nothing.
 - **How much the market can take.** Selling a lot at once can move the price far against you.
 - **The market’s own fee.** Every market takes one, and it is not part of the token. For $NODR it is described [here](/docs/token).
-- **Rules inside a market.** Uniswap v4 lets a market have code of its own. We test the token, not that code, so look at when it was last sold for real.
+- **Rules inside a market.** Uniswap v4 lets a market have code of its own. The page says so when a market has some. We test the token, not that code, so look at when it was last sold for real.
 - **Markets outside Uniswap.** If a token trades only somewhere else, the page says that we could not test it.
 
 ## What we keep
