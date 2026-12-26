@@ -216,7 +216,9 @@ function Summary({ report: r, left, danger }: { report: Report; left: number; da
           : left
             ? "Keep the ones of apps you still use. Take back the rest."
             : r.complete
-              ? "We found no address that may take the tokens this wallet holds."
+              ? r.tokensUnread > 0
+                ? "We found no address that may take the tokens we could read."
+                : "We found no address that may take the tokens this wallet holds."
               : "We found none, but some answers were missing. That is not an all-clear. Check again in a minute."}
       </p>
       <p className="aside">

@@ -36,6 +36,7 @@ interface Token {
   silent?: boolean;
 }
 let tokens: Record<string, Token>;
+let hostile: Set<string>;
 let calls: number;
 let trouble: string | null;
 let db: Db;
@@ -74,7 +75,8 @@ const build = (open = true) =>
               if (trouble) throw new Error(trouble);
               const { args } = decodeFunctionData({ abi: multicall3Abi, data });
               const list = args![0] as readonly { target: Address; callData: Hex }[];
-              if (list.some((c) => c.target.toLowerCase() === HOSTILE)) throw new Error("out of gas");
+              if (list.some((c) => c.target.toLowerCase() === HOSTILE || hostile.has(c.target.toLowerCase())))
+                throw new Error("out of gas");
               return encodeFunctionResult({
                 abi: multicall3Abi,
                 functionName: "aggregate3",
@@ -100,6 +102,7 @@ async function ask(body: unknown, on = app) {
 beforeEach(async () => {
   db = await createTestDb();
   calls = 0;
+  hostile = new Set();
   trouble = null;
   tokens = {
     [USDG]: { symbol: "USDG", decimals: 6, balance: 50_000_000n, allowed: { [APP]: 20_000_000n } },
@@ -191,6 +194,18 @@ it("a token with a flood of fake permissions cannot hide the real ones", async (
   expect(body.permissions.map((p) => p.symbol)).toEqual(["SPAM", "MEME", "USDG"]);
   expect(body.complete).toBe(false);
   expect(calls).toBeLessThan(15);
+});
+
+it("many hostile tokens cannot use up the reads of the main tokens", async () => {
+  hostile = new Set(Array.from({ length: 60 }, (_, i) => at(0x9000 + i)));
+  await db.query("INSERT INTO permission_tokens (token, seen) SELECT unnest($1::text[]), 5000", [
+    [...hostile],
+  ]);
+  const { status, body } = await ask({ address: ME });
+  expect(status).toBe(200);
+  expect(body.permissions.map((p) => p.symbol)).toContain("USDG");
+  expect(body.tokensUnread).toBeGreaterThanOrEqual(60);
+  expect(calls).toBeLessThan(130);
 });
 
 it("says how many tokens it did not look at", async () => {

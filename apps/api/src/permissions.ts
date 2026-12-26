@@ -112,6 +112,7 @@ function batcher(reads: PermissionReads) {
   let calls = 0;
   const run = async (list: Call[], again = false): Promise<(Hex | null)[]> => {
     if (list.length === 0) return [];
+    if (list.length === 1 && isBreaker(list[0]!.to.toLowerCase())) return [null];
     if (++calls > MAX_CALLS) return list.map(() => null);
     try {
       const data = await reads.call(
@@ -182,10 +183,21 @@ export async function readPermissions(
   if (!covered) throw new PermissionsUnavailableError("the index is empty");
   const wanted = [...new Set([...known.keys(), ...common.tokens])];
   const tokens = wanted.filter((t) => known.has(t) || !isBreaker(t));
+  // Reads of the main tokens never share a request, or the budget, with tokens anyone can make:
+  // those can break requests on purpose until the budget is gone.
+  const mainBatch = batcher(reads);
   const batch = batcher(reads);
+  const split = async (list: Call[]): Promise<(Hex | null)[]> => {
+    const own = (c: Call) => known.has(c.to.toLowerCase());
+    const first = await mainBatch.all(list.filter(own));
+    const rest = await batch.all(list.filter((c) => !own(c)));
+    let i = 0;
+    let j = 0;
+    return list.map((c) => (own(c) ? first[i++]! : rest[j++]!));
+  };
 
   const balances = (
-    await batch.all(
+    await split(
       tokens.map((t) => ({
         to: t as Address,
         data: encodeFunctionData({ abi: erc20Abi, functionName: "balanceOf", args: [who] }),
@@ -210,7 +222,7 @@ export async function readPermissions(
   ]);
   const pairs = [...main.pairs, ...others.pairs];
   const allowances = (
-    await batch.all(
+    await split(
       pairs.map((p) => ({
         to: p.token as Address,
         data: encodeFunctionData({
@@ -228,7 +240,7 @@ export async function readPermissions(
   const inUse = [...new Set(open.map((p) => p.token))];
   const spenders = [...new Set(open.map((p) => p.spender))];
   const [names, listed, kinds] = await Promise.all([
-    batch.all(
+    batcher(reads).all(
       inUse.flatMap((t) => [
         { to: t as Address, data: encodeFunctionData({ abi: erc20Abi, functionName: "symbol" }) },
         { to: t as Address, data: encodeFunctionData({ abi: erc20Abi, functionName: "decimals" }) },
