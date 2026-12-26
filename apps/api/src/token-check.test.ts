@@ -66,6 +66,7 @@ let t: {
   ownerSays: Hex | null;
   /** It has a plain Uniswap v3 market too. */
   v3?: boolean;
+  v3Money?: bigint;
 };
 let trouble: Error | null;
 let spies: { fresh: string[] };
@@ -78,6 +79,7 @@ function view(to: string, data: Hex): Hex | null {
   if (functionName === "getPool")
     return word(args![2] === 3000 && args![1] === WETH && t.v3 ? BigInt(V3) : 0n);
   if (functionName === "getPair") return word(0n);
+  if (to === WETH && functionName === "balanceOf") return word(t.v3Money ?? 10n ** 18n);
   if (to.toLowerCase() !== TOKEN.toLowerCase()) return null;
   if (functionName === "symbol") return encodeAbiParameters([{ type: "string" }], [t.symbol]);
   if (functionName === "totalSupply") return word(10n ** 9n);
@@ -376,6 +378,24 @@ describe("a token before you buy it", () => {
       expect(await ask({ bought: true, lost: null })).toEqual(["WARN", "ONE_MARKET_BLOCKS"]);
       expect(await ask({ bought: false, lost: null })).toEqual(["WARN", "MARKET_REFUSED_US"]);
       expect((await ask({ bought: true, lost: 300 }))[0]).toBe("ALLOW");
+      // A token can claim that most of it is there. An empty market covers for nothing.
+      t.v3Money = 10n ** 15n;
+      t.trades = () => ({ bought: true, lost: null });
+      expect(await check()).toMatchObject({ verdict: "BLOCK", trade: { canSell: false } });
+    });
+
+    it("ranks all the markets it finds before it picks three", async () => {
+      const DEEP = at(0xf9);
+      const markets = [1, 2, 3, 4].map((n) => ({ ...t.pool!, hooks: n === 4 ? DEEP : at(0xf0 + n) }));
+      t.receipt = [1n, 2n, 3n, 4n].map((id) => ({
+        ...swap(PM, 5n, -100n, 2n ** 96n, id === 4n ? 1_000n : 10n),
+        topics: [V4_SWAP, word(id)],
+      }));
+      const poolOf = vi.spyOn(reads, "poolOf").mockImplementation(async (id) => markets[Number(id) - 1]!);
+      t.trades = (hooks) => ({ bought: true, lost: hooks === DEEP ? null : 10 });
+      expect(await check()).toMatchObject({ verdict: "BLOCK", trade: { canSell: false } });
+      expect(asked.spent).toHaveLength(3);
+      poolOf.mockRestore();
     });
 
     it("still counts when the plain test was not possible", async () => {

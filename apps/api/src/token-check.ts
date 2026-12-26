@@ -326,7 +326,14 @@ export async function checkToken(
       ])
     : [null, null];
   const onV4 = traded && market.quote === null;
-  const inMarket = await tryMarkets(reads, o, token, lastSold?.pools ?? [], !onV4).catch(down);
+  // What the token says it holds decides nothing here. The other coin does, and that one can't lie.
+  const plainMoney = market.quote
+    ? (uint((await batch([{ to: market.quote, data: balanceOf(market.address) }]))[0]) ?? 0n)
+    : 0n;
+  const plainCounts =
+    market.quote !== null &&
+    plainMoney >= (market.quote.toLowerCase() === o.usdg.toLowerCase() ? REAL_USDG : REAL_ETH);
+  const inMarket = await tryMarkets(reads, o, token, lastSold?.pools ?? [], plainCounts).catch(down);
   const recentRead = recent !== null && lastSold !== undefined;
   const lastSale = lastSold?.at ?? null;
 
@@ -434,7 +441,7 @@ export async function checkToken(
         "warn",
         "In one of its markets it could be bought in our test, but not sold back. Look at which market you use.",
       );
-    if (inMarket.otherLost >= 5_000)
+    if (inMarket.otherLost >= 1_000)
       add(
         "ONE_MARKET_COSTS",
         "warn",
@@ -644,6 +651,9 @@ interface Sales {
 const SALES_LOOKED_AT = 4;
 const POOLS_LOOKED_UP = 6;
 const POOLS_TRIED = 3;
+/** A plain market with less than this in it is no place to sell, whatever the token says. About $100. */
+const REAL_USDG = 100_000_000n;
+const REAL_ETH = 3n * 10n ** 16n;
 const SALES_MS = 12_000;
 
 /**
@@ -681,7 +691,7 @@ async function findSales(
   for (const t of recent) {
     const place = official.get(t.to.toLowerCase());
     if (!place || seen.has(t.tx)) continue;
-    if (seen.size === SALES_LOOKED_AT || (at !== null && markets.size === POOLS_TRIED)) break;
+    if (seen.size === SALES_LOOKED_AT) break;
     if (Date.now() > until) throw new Error("it takes too long");
     seen.add(t.tx);
     const logs = (await reads.receiptLogs(t.tx)).filter(
@@ -704,9 +714,7 @@ async function findSales(
       if (mine < 0) continue;
       if (signed(l.data, mine) < 0n) at ??= await reads.blockTime(t.block);
       // Where it was only bought is worth a try too: that is how a trap looks.
-      if (markets.size < POOLS_TRIED && !markets.has(id))
-        markets.set(id, { pool, depth: depthOf(l.data, mine) });
-      if (at !== null && markets.size === POOLS_TRIED) break;
+      if (!markets.has(id)) markets.set(id, { pool, depth: depthOf(l.data, mine) });
     }
   }
   return at === null
@@ -715,6 +723,7 @@ async function findSales(
         at,
         pools: [...markets.values()]
           .sort((x, y) => (x.depth < y.depth ? 1 : x.depth > y.depth ? -1 : 0))
+          .slice(0, POOLS_TRIED)
           .map((x) => x.pool),
       };
 }
