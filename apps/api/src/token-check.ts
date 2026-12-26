@@ -318,6 +318,7 @@ export async function checkToken(
         trySale(reads, batch, token, market, recent ?? []),
         findSales(
           reads,
+          o,
           token,
           // All of them: how much of it a market holds is what the token says, and it may lie.
           stock,
@@ -330,9 +331,7 @@ export async function checkToken(
   const plainMoney = market.quote
     ? (uint((await batch([{ to: market.quote, data: balanceOf(market.address) }]))[0]) ?? 0n)
     : 0n;
-  const plainCounts =
-    market.quote !== null &&
-    plainMoney >= (market.quote.toLowerCase() === o.usdg.toLowerCase() ? REAL_USDG : REAL_ETH);
+  const plainCounts = market.quote !== null && plainMoney >= (realMoney(o, market.quote) ?? 0n);
   const inMarket = await tryMarkets(reads, o, token, lastSold?.pools ?? [], plainCounts).catch(down);
   const recentRead = recent !== null && lastSold !== undefined;
   const lastSale = lastSold?.at ?? null;
@@ -448,6 +447,12 @@ export async function checkToken(
         `In one of its markets buying and selling it cost ${percent(inMarket.otherLost)} in our test. Look at which market you use.`,
       );
     // Without a confirmed sale there is no market to try, and that has a warning of its own.
+    if (market.quote && !plainCounts && !trade)
+      add(
+        "THIN_MARKET",
+        unlessKnown("warn"),
+        "Its market holds less than about $100, so there is next to nothing to sell it for.",
+      );
     if (inMarket.refused)
       add(
         "MARKET_REFUSED_US",
@@ -654,6 +659,12 @@ const POOLS_TRIED = 3;
 /** A plain market with less than this in it is no place to sell, whatever the token says. About $100. */
 const REAL_USDG = 100_000_000n;
 const REAL_ETH = 3n * 10n ** 16n;
+/** About $100 of a coin that we can judge. Null: any other coin. */
+function realMoney(o: TokenOptions, coin: Address): bigint | null {
+  const c = coin.toLowerCase();
+  if (c === zeroAddress || c === o.weth.toLowerCase()) return REAL_ETH;
+  return c === o.usdg.toLowerCase() ? REAL_USDG : null;
+}
 const SALES_MS = 12_000;
 
 /**
@@ -662,6 +673,7 @@ const SALES_MS = 12_000;
  */
 async function findSales(
   reads: TokenReads,
+  o: TokenOptions,
   token: Address,
   places: Place[],
   recent: TokenTransfer[],
@@ -714,7 +726,7 @@ async function findSales(
       if (mine < 0) continue;
       if (signed(l.data, mine) < 0n) at ??= await reads.blockTime(t.block);
       // Where it was only bought is worth a try too: that is how a trap looks.
-      if (!markets.has(id)) markets.set(id, { pool, depth: depthOf(l.data, mine) });
+      if (!markets.has(id)) markets.set(id, { pool, depth: depthOf(o, pool, l.data, mine) });
     }
   }
   return at === null
@@ -723,16 +735,20 @@ async function findSales(
         at,
         pools: [...markets.values()]
           .sort((x, y) => (x.depth < y.depth ? 1 : x.depth > y.depth ? -1 : 0))
-          .slice(0, POOLS_TRIED)
           .map((x) => x.pool),
       };
 }
 
-/** How much of the token the market can take around its price, from its own record of a trade. */
-function depthOf(data: Hex, mine: number): bigint {
+/**
+ * How much money the market has around its price, from its own record of a trade. Counted in the coin that
+ * we know and not in the token, whose amounts mean nothing. Zero: against a coin that we can't judge.
+ */
+function depthOf(o: TokenOptions, pool: PoolKey, data: Hex, mine: number): bigint {
+  const unit = realMoney(o, mine === 0 ? pool.currency1 : pool.currency0);
   const [price, liquidity] = [2, 3].map((i) => BigInt(`0x${data.slice(2 + i * 64, 66 + i * 64) || "0"}`));
-  if (!price || !liquidity) return 0n;
-  return mine === 0 ? (liquidity << 96n) / price : (liquidity * price) >> 96n;
+  if (!unit || !price || !liquidity) return 0n;
+  const money = mine === 0 ? (liquidity * price) >> 96n : (liquidity << 96n) / price;
+  return (money * 1_000_000n) / unit;
 }
 
 interface MarketTest {
@@ -765,13 +781,16 @@ async function tryMarkets(
   const done: { pool: PoolKey; lost: number | null }[] = [];
   let tried = false;
   let untested = false;
+  let trades = 0;
   for (const pool of pools) {
     const other = same(pool.currency0, token) ? pool.currency1 : pool.currency0;
-    // A few dollars at most: small enough for a small market.
-    const spend =
-      same(other, zeroAddress) || same(other, o.weth) ? 10n ** 15n : same(other, o.usdg) ? 2_000_000n : null;
-    const got = spend === null ? null : await reads.trade(pool, token, spend);
-    if (got) tried = true;
+    const unit = realMoney(o, other);
+    // A few dollars: small enough for a small market.
+    const got = unit === null || trades === POOLS_TRIED ? null : await reads.trade(pool, token, unit / 30n);
+    if (got) {
+      tried = true;
+      trades++;
+    }
     if (got?.bought) done.push({ pool, lost: got.lost });
     else if (own(pool)) untested = true;
   }

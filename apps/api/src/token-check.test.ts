@@ -347,7 +347,7 @@ describe("a token before you buy it", () => {
       const markets = [SMALL, DEEP].map((hooks) => ({ ...t.pool!, hooks }));
       const Q96 = 2n ** 96n;
       t.receipt = [1n, 2n].map((id) => ({
-        ...swap(PM, 5n, -100n, Q96, id === 1n ? 10n : 1_000n),
+        ...swap(PM, 5n, -100n, Q96, id === 1n ? 10n ** 12n : 10n ** 15n),
         topics: [V4_SWAP, word(id)],
       }));
       const poolOf = vi.spyOn(reads, "poolOf").mockImplementation(async (id) => markets[Number(id) - 1]!);
@@ -388,13 +388,36 @@ describe("a token before you buy it", () => {
       const DEEP = at(0xf9);
       const markets = [1, 2, 3, 4].map((n) => ({ ...t.pool!, hooks: n === 4 ? DEEP : at(0xf0 + n) }));
       t.receipt = [1n, 2n, 3n, 4n].map((id) => ({
-        ...swap(PM, 5n, -100n, 2n ** 96n, id === 4n ? 1_000n : 10n),
+        ...swap(PM, 5n, -100n, 2n ** 96n, id === 4n ? 10n ** 15n : 10n ** 12n),
         topics: [V4_SWAP, word(id)],
       }));
       const poolOf = vi.spyOn(reads, "poolOf").mockImplementation(async (id) => markets[Number(id) - 1]!);
       t.trades = (hooks) => ({ bought: true, lost: hooks === DEEP ? null : 10 });
       expect(await check()).toMatchObject({ verdict: "BLOCK", trade: { canSell: false } });
       expect(asked.spent).toHaveLength(3);
+      poolOf.mockRestore();
+    });
+
+    it("warns about a market with almost nothing in it", async () => {
+      Object.assign(t, { v3: true, v3Money: 10n ** 15n, receipt: [] });
+      t.balances.set(V3.toLowerCase(), 10n ** 9n);
+      const r = await check();
+      expect(r.verdict).toBe("WARN");
+      expect(codes(r)).toContain("THIN_MARKET");
+    });
+
+    it("does not let markets against unknown coins take the place of real ones", async () => {
+      const HIDDEN = at(0xf8);
+      const markets = [1, 2, 3, 4].map((n) =>
+        n === 4 ? { ...t.pool!, hooks: HIDDEN } : { ...t.pool!, currency0: at(0x10 + n) },
+      );
+      t.receipt = [1n, 2n, 3n, 4n].map((id) => ({
+        ...swap(PM, 5n, -100n, 2n ** 96n, id === 4n ? 10n ** 15n : 10n ** 30n),
+        topics: [V4_SWAP, word(id)],
+      }));
+      const poolOf = vi.spyOn(reads, "poolOf").mockImplementation(async (id) => markets[Number(id) - 1]!);
+      t.trades = () => ({ bought: true, lost: null });
+      expect(await check()).toMatchObject({ verdict: "BLOCK", trade: { canSell: false } });
       poolOf.mockRestore();
     });
 
