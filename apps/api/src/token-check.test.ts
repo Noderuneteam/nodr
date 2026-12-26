@@ -7,6 +7,7 @@ import {
   getAddress,
   multicall3Abi,
   parseAbi,
+  parseAbiParameters,
   toFunctionSelector,
   zeroAddress,
   type Address,
@@ -32,6 +33,7 @@ const USDG = at(0xc1);
 const WETH = at(0xc2);
 const PM = "0x8366a39CC670B4001A1121B8F6A443A643e40951";
 const HOLDER = at(0xd1);
+const V3 = at(0xb3);
 const OWNER = at(0xe1);
 const V4_SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
 const lookups = parseAbi([
@@ -62,6 +64,8 @@ let t: {
   /** What a trade in a market with this code of its own comes to. */
   trades: (hooks: Address) => TradeAnswer;
   ownerSays: Hex | null;
+  /** It has a plain Uniswap v3 market too. */
+  v3?: boolean;
 };
 let trouble: Error | null;
 let spies: { fresh: string[] };
@@ -71,7 +75,9 @@ let db: Db;
 const balance = (a: string) => t.balances.get(a.toLowerCase()) ?? 0n;
 function view(to: string, data: Hex): Hex | null {
   const { functionName, args } = decodeFunctionData({ abi, data });
-  if (functionName === "getPool" || functionName === "getPair") return word(0n);
+  if (functionName === "getPool")
+    return word(args![2] === 3000 && args![1] === WETH && t.v3 ? BigInt(V3) : 0n);
+  if (functionName === "getPair") return word(0n);
   if (to.toLowerCase() !== TOKEN.toLowerCase()) return null;
   if (functionName === "symbol") return encodeAbiParameters([{ type: "string" }], [t.symbol]);
   if (functionName === "totalSupply") return word(10n ** 9n);
@@ -144,10 +150,15 @@ const reads: TokenReads = {
   trade: async (pool, _token, spend) => (asked.spent.push(spend), t.trades(pool.hooks)),
 };
 /** What the market writes down about a trade: the amounts of its two coins, seen from the trader. */
-const swap = (address: Address, amount0: bigint, amount1: bigint) => ({
+const swap = (address: Address, amount0: bigint, amount1: bigint, price = 0n, liquidity = 0n) => ({
   address,
   topics: [V4_SWAP, word(77n)] as Hex[],
-  data: encodeAbiParameters([{ type: "int128" }, { type: "int128" }], [amount0, amount1]),
+  data: encodeAbiParameters(parseAbiParameters("int128, int128, uint160, uint128"), [
+    amount0,
+    amount1,
+    price,
+    liquidity,
+  ]),
 });
 const check = () =>
   checkToken(db, reads, { weth: WETH, usdg: USDG, known: [{ address: USDG, symbol: "USDG" }] }, TOKEN);
@@ -329,16 +340,48 @@ describe("a token before you buy it", () => {
       expect(codes(r)[0]).toBe("MARKET_REFUSED_US");
     });
 
-    it("counts the best of its markets, since anybody can open a bad one", async () => {
-      const BAD = at(0xf4);
-      const markets = [BAD, HOOKS].map((hooks) => ({ ...t.pool!, hooks }));
-      t.receipt = [1n, 2n].map((id) => ({ ...swap(PM, 5n, -100n), topics: [V4_SWAP, word(id)] }));
+    it("goes by the deepest market and warns about the others", async () => {
+      const [DEEP, SMALL] = [at(0xf4), at(0xf5)];
+      const markets = [SMALL, DEEP].map((hooks) => ({ ...t.pool!, hooks }));
+      const Q96 = 2n ** 96n;
+      t.receipt = [1n, 2n].map((id) => ({
+        ...swap(PM, 5n, -100n, Q96, id === 1n ? 10n : 1_000n),
+        topics: [V4_SWAP, word(id)],
+      }));
       const poolOf = vi.spyOn(reads, "poolOf").mockImplementation(async (id) => markets[Number(id) - 1]!);
-      t.trades = (hooks) => ({ bought: true, lost: hooks === BAD ? 9_900 : 100 });
-      expect(await check()).toMatchObject({ verdict: "ALLOW", trade: { canSell: true, lost: 100 } });
-      t.trades = (hooks) => ({ bought: true, lost: hooks === BAD ? null : 100 });
+      // A cheap market of a scammer's own can't cover for the one that people use.
+      t.trades = (hooks) => ({ bought: true, lost: hooks === DEEP ? null : 10 });
+      expect(await check()).toMatchObject({ verdict: "BLOCK", trade: { canSell: false } });
+      t.trades = (hooks) => ({ bought: true, lost: hooks === DEEP ? 9_900 : 10 });
+      expect(await check()).toMatchObject({ verdict: "BLOCK", trade: { lost: 9_900 } });
+      t.trades = (hooks) => ({ bought: true, lost: hooks === DEEP ? 100 : null });
       expect(codes(await check())[0]).toBe("ONE_MARKET_BLOCKS");
+      t.trades = (hooks) => ({ bought: true, lost: hooks === DEEP ? 100 : 9_900 });
+      expect(await check()).toMatchObject({ verdict: "WARN", trade: { lost: 100 } });
+      t.trades = (hooks) => ({ bought: hooks !== DEEP, lost: 10 });
+      expect(codes(await check())[0]).toBe("MARKET_NOT_TESTED");
       poolOf.mockRestore();
+    });
+
+    it("only warns when most of it is in a plain market", async () => {
+      t.v3 = true;
+      t.balances.set(V3.toLowerCase(), 10n ** 9n);
+      const ask = async (answer: TradeAnswer) => {
+        t.trades = () => answer;
+        const r = await check();
+        expect(r).toMatchObject({ market: { name: "Uniswap v3", ownCode: false }, trade: null });
+        return [r.verdict, codes(r)[0]];
+      };
+      expect(await ask({ bought: true, lost: 6_700 })).toEqual(["WARN", "ONE_MARKET_COSTS"]);
+      expect(await ask({ bought: true, lost: null })).toEqual(["WARN", "ONE_MARKET_BLOCKS"]);
+      expect(await ask({ bought: false, lost: null })).toEqual(["WARN", "MARKET_REFUSED_US"]);
+      expect((await ask({ bought: true, lost: 300 }))[0]).toBe("ALLOW");
+    });
+
+    it("still counts when the plain test was not possible", async () => {
+      t.moves = () => null;
+      t.trades = () => ({ bought: true, lost: null });
+      expect(await check()).toMatchObject({ verdict: "BLOCK", sale: null, trade: { canSell: false } });
     });
 
     it("finds the sale in a market that was bought in first", async () => {

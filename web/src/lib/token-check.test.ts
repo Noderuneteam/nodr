@@ -43,6 +43,7 @@ describe("the token check in words", () => {
     expect(fine[2]).toBe("5.8% for both together in our test, with all fees, for a trade of a few dollars.");
     expect(fine.at(-1)).toMatch(/Our test went through it\.$/);
     expect(answers({ market, trade: { canSell: false, lost: 10_000 } })[0]).toMatch(/^No\./);
+    expect(answers({ market, sale: null, trade: { canSell: false, lost: 10_000 } })[0]).toMatch(/^No\./);
     expect(answers({ market }).at(-1)).toMatch(/We could not test that code\.$/);
   });
   it("never answers for what was not tested", () => {

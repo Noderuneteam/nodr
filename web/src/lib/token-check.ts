@@ -65,13 +65,14 @@ export function facts(r: TokenReport, now?: number): { ask: string; answer: stri
   return [
     {
       ask: "Can you sell it?",
-      answer: !s
-        ? "We could not test it."
-        : s.canSell && r.trade?.canSell === false
+      answer:
+        r.trade?.canSell === false
           ? "No. In our test a new wallet bought it in its market and could not sell it back."
-          : s.canSell
-            ? `Yes, right now. In our test a new wallet bought it and sold it again an hour later.${holders}`
-            : `No. In our test a new wallet bought it and could not sell it.${holders}`,
+          : !s
+            ? "We could not test it."
+            : s.canSell
+              ? `Yes, right now. In our test a new wallet bought it and sold it again an hour later.${holders}`
+              : `No. In our test a new wallet bought it and could not sell it.${holders}`,
     },
     {
       ask: "What does the token itself take?",

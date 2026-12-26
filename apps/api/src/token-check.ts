@@ -319,16 +319,14 @@ export async function checkToken(
         findSales(
           reads,
           token,
-          stock.filter((p) => p.held > 0n),
+          // All of them: how much of it a market holds is what the token says, and it may lie.
+          stock,
           recent ?? [],
-          market.quote === null,
         ).catch(() => undefined),
       ])
     : [null, null];
   const onV4 = traded && market.quote === null;
-  const inMarket: MarketTest = onV4
-    ? await tryMarkets(reads, o, token, lastSold?.pools ?? []).catch(down)
-    : { ownCode: traded ? false : null, trade: null, oneBlocks: false, refused: false };
+  const inMarket = await tryMarkets(reads, o, token, lastSold?.pools ?? [], !onV4).catch(down);
   const recentRead = recent !== null && lastSold !== undefined;
   const lastSale = lastSold?.at ?? null;
 
@@ -346,6 +344,8 @@ export async function checkToken(
     findings.push({ code, severity, message });
   /** Real for every token, but no reason to doubt one that we know. */
   const unlessKnown = (s: Severity): Severity => (knownAs ? "info" : s);
+
+  const costly = (bps: number): Severity => (bps >= 5_000 ? "block" : bps >= 1_000 ? "warn" : "info");
 
   const reason = listed.get(token);
   if (reason) add("LISTED", "block", `It is on the threat list: ${reason}.`);
@@ -370,7 +370,6 @@ export async function checkToken(
       "A new wallet could not get it from the market in our test, so we don’t know if you could sell it. Trading may be closed.",
     );
   else {
-    const costly = (bps: number): Severity => (bps >= 5_000 ? "block" : bps >= 1_000 ? "warn" : "info");
     if (!sale.canSell)
       add("CANNOT_SELL", "block", "A new wallet could buy it in our test, but could not sell it again.");
     else
@@ -386,40 +385,6 @@ export async function checkToken(
         "COST_ON_SALE",
         costly(sale.lostOnSale),
         `Up to ${percent(sale.lostOnSale)} of what you sell is lost on the way to the market.`,
-      );
-    const { trade } = inMarket;
-    if (trade && !trade.canSell)
-      add(
-        "MARKET_BLOCKS_SALE",
-        "block",
-        "In its market a new wallet could buy it in our test, but could not sell it back.",
-      );
-    else if (trade && trade.lost > 0)
-      add(
-        "TRADE_COST",
-        costly(trade.lost),
-        `Buying it in its market and selling it again cost ${percent(trade.lost)} in our test, all fees included.`,
-      );
-    if (inMarket.oneBlocks)
-      add(
-        "ONE_MARKET_BLOCKS",
-        "warn",
-        "In one of its markets it could be bought in our test, but not sold back.",
-      );
-    // Without a confirmed sale there is no market to try, and that has a warning of its own.
-    if (inMarket.refused)
-      add(
-        "MARKET_REFUSED_US",
-        unlessKnown("warn"),
-        "A new wallet could not buy it in its market in our test, so we don’t know if you could sell it there. Trading may be limited right now.",
-      );
-    else if (onV4 && lastSold && !trade && inMarket.ownCode !== false)
-      add(
-        "MARKET_NOT_TESTED",
-        unlessKnown("warn"),
-        inMarket.ownCode
-          ? "Its market runs code of its own, and we could not try a trade there."
-          : "We could not find out which Uniswap v4 market it trades in, so we could not try a trade there.",
       );
     const stuck = sale.holdersTried - sale.holdersCanSell;
     if (stuck > 0)
@@ -448,6 +413,50 @@ export async function checkToken(
           "We found no recent holder to test, so we don’t know if people get stuck after they buy.",
         );
     }
+  }
+  if (traded) {
+    const { trade } = inMarket;
+    if (trade && !trade.canSell)
+      add(
+        "MARKET_BLOCKS_SALE",
+        "block",
+        "In its market a new wallet could buy it in our test, but could not sell it back.",
+      );
+    else if (trade && trade.lost > 0)
+      add(
+        "TRADE_COST",
+        costly(trade.lost),
+        `Buying it in its market and selling it again cost ${percent(trade.lost)} in our test, all fees included.`,
+      );
+    if (inMarket.otherBlocks)
+      add(
+        "ONE_MARKET_BLOCKS",
+        "warn",
+        "In one of its markets it could be bought in our test, but not sold back. Look at which market you use.",
+      );
+    if (inMarket.otherLost >= 5_000)
+      add(
+        "ONE_MARKET_COSTS",
+        "warn",
+        `In one of its markets buying and selling it cost ${percent(inMarket.otherLost)} in our test. Look at which market you use.`,
+      );
+    // Without a confirmed sale there is no market to try, and that has a warning of its own.
+    if (inMarket.refused)
+      add(
+        "MARKET_REFUSED_US",
+        unlessKnown("warn"),
+        onV4
+          ? "A new wallet could not buy it in its market in our test, so we don’t know if you could sell it there. Trading may be limited right now."
+          : "In one of its smaller markets a new wallet could not buy it in our test. Look at which market you use.",
+      );
+    else if (inMarket.untested || (onV4 && lastSold && inMarket.ownCode === null))
+      add(
+        "MARKET_NOT_TESTED",
+        unlessKnown("warn"),
+        inMarket.untested
+          ? "One of its markets runs code of its own, and we could not try a trade there."
+          : "We could not find out which Uniswap v4 market it trades in, so we could not try a trade there.",
+      );
   }
   if (codeCanChange)
     add("CODE_CAN_CHANGE", unlessKnown("warn"), "Its code can be swapped for other code at any time.");
@@ -478,7 +487,7 @@ export async function checkToken(
       ? {
           name: market.name,
           address: getAddress(market.address),
-          ownCode: inMarket.ownCode,
+          ownCode: market.quote ? false : inMarket.ownCode,
         }
       : null,
     sale,
@@ -627,7 +636,7 @@ interface Place {
 interface Sales {
   /** When the newest one happened. */
   at: number;
-  /** The Uniswap v4 markets it was traded in. */
+  /** The Uniswap v4 markets it was traded in, the deepest first. */
   pools: PoolKey[];
 }
 
@@ -646,8 +655,6 @@ async function findSales(
   token: Address,
   places: Place[],
   recent: TokenTransfer[],
-  /** Its largest market is on Uniswap v4, so we need to know which one that is. */
-  wantPools: boolean,
 ): Promise<Sales | null> {
   const until = Date.now() + SALES_MS;
   const official = new Map(places.map((p) => [p.address.toLowerCase(), p]));
@@ -669,7 +676,7 @@ async function findSales(
     return pool;
   };
   const seen = new Set<Hex>();
-  const markets = new Map<Hex, PoolKey>();
+  const markets = new Map<Hex, { pool: PoolKey; depth: bigint }>();
   let at: number | null = null;
   for (const t of recent) {
     const place = official.get(t.to.toLowerCase());
@@ -697,56 +704,76 @@ async function findSales(
       if (mine < 0) continue;
       if (signed(l.data, mine) < 0n) at ??= await reads.blockTime(t.block);
       // Where it was only bought is worth a try too: that is how a trap looks.
-      if (markets.size < POOLS_TRIED) markets.set(id, pool);
+      if (markets.size < POOLS_TRIED && !markets.has(id))
+        markets.set(id, { pool, depth: depthOf(l.data, mine) });
       if (at !== null && markets.size === POOLS_TRIED) break;
     }
-    if (at !== null && !wantPools) break;
   }
-  return at === null ? null : { at, pools: [...markets.values()] };
+  return at === null
+    ? null
+    : {
+        at,
+        pools: [...markets.values()]
+          .sort((x, y) => (x.depth < y.depth ? 1 : x.depth > y.depth ? -1 : 0))
+          .map((x) => x.pool),
+      };
+}
+
+/** How much of the token the market can take around its price, from its own record of a trade. */
+function depthOf(data: Hex, mine: number): bigint {
+  const [price, liquidity] = [2, 3].map((i) => BigInt(`0x${data.slice(2 + i * 64, 66 + i * 64) || "0"}`));
+  if (!price || !liquidity) return 0n;
+  return mine === 0 ? (liquidity << 96n) / price : (liquidity * price) >> 96n;
 }
 
 interface MarketTest {
   ownCode: boolean | null;
   trade: TokenReport["trade"];
-  /** In one of its markets it could be bought but not sold. */
-  oneBlocks: boolean;
+  /** What another of its markets did: it did not let us sell, or this much was lost. */
+  otherBlocks: boolean;
+  otherLost: number;
   /** We had the money, and still could not buy it in any of them. */
   refused: boolean;
+  /** One of them runs code of its own, and we got nowhere with it. */
+  untested: boolean;
 }
 
 /**
  * Code inside a Uniswap v4 market can take a fee or refuse a sale, whatever the token itself does. So we buy
- * and sell through the market too. Anybody can open a bad market for a good token, so the best one counts.
+ * and sell through the markets too. The deepest one counts. What the others do is a warning and not more,
+ * since anybody can open a bad market for a good token, and a good one to hide a bad one.
  */
 async function tryMarkets(
   reads: TokenReads,
   o: TokenOptions,
   token: Address,
   pools: PoolKey[],
+  /** Most of it is in a plain v2 or v3 market, so none of these is the main one. */
+  aside: boolean,
 ): Promise<MarketTest> {
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-  let best: { pool: PoolKey; lost: number } | null = null;
-  let blocked: PoolKey | null = null;
+  const own = (p: PoolKey) => BigInt(p.hooks) !== 0n;
+  const done: { pool: PoolKey; lost: number | null }[] = [];
   let tried = false;
+  let untested = false;
   for (const pool of pools) {
     const other = same(pool.currency0, token) ? pool.currency1 : pool.currency0;
     // A few dollars at most: small enough for a small market.
     const spend =
       same(other, zeroAddress) || same(other, o.weth) ? 10n ** 15n : same(other, o.usdg) ? 2_000_000n : null;
-    if (spend === null) continue;
-    const got = await reads.trade(pool, token, spend);
-    tried = true;
-    if (!got.bought) continue;
-    if (got.lost === null) blocked ??= pool;
-    else if (!best || got.lost < best.lost) best = { pool, lost: got.lost };
-    if (best && best.lost < 1_000) break;
+    const got = spend === null ? null : await reads.trade(pool, token, spend);
+    if (got) tried = true;
+    if (got?.bought) done.push({ pool, lost: got.lost });
+    else if (own(pool)) untested = true;
   }
-  const pool = best?.pool ?? blocked;
-  const own = (p: PoolKey) => BigInt(p.hooks) !== 0n;
+  const main = aside ? undefined : done[0];
+  const others = aside ? done : done.slice(1);
   return {
-    ownCode: pool ? own(pool) : pools.length ? pools.some(own) : null,
-    trade: best ? { canSell: true, lost: best.lost } : blocked ? { canSell: false, lost: 10_000 } : null,
-    oneBlocks: best !== null && blocked !== null,
-    refused: tried && !pool,
+    ownCode: main ? own(main.pool) : pools.length ? pools.some(own) : null,
+    trade: main ? { canSell: main.lost !== null, lost: main.lost ?? 10_000 } : null,
+    otherBlocks: others.some((x) => x.lost === null),
+    otherLost: Math.max(0, ...others.map((x) => x.lost ?? 0)),
+    refused: tried && done.length === 0,
+    untested,
   };
 }
