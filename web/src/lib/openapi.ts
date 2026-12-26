@@ -427,7 +427,8 @@ export const OPENAPI = {
               address: { type: "string" },
               ownCode: {
                 type: ["boolean", "null"],
-                description: "True: the market runs code of its own, which is not tested. Null: unknown.",
+                description:
+                  "True: the market runs code of its own. `trade` says if we could test it. Null: unknown.",
               },
             },
           },
@@ -440,6 +441,18 @@ export const OPENAPI = {
               lostOnSale: { type: "integer", description: "In hundredths of a percent." },
               holdersTried: { type: "integer" },
               holdersCanSell: { type: "integer" },
+            },
+          },
+          trade: {
+            type: ["object", "null"],
+            description:
+              "A simulated buy and sale through its Uniswap v4 market. Null: not tried there, or not possible.",
+            properties: {
+              canSell: { type: "boolean" },
+              lost: {
+                type: "integer",
+                description: "What both together cost, all fees included, in hundredths of a percent.",
+              },
             },
           },
           lastSale: { type: ["integer", "null"], description: "Unix time of the last real sale we saw." },

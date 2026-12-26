@@ -24,6 +24,7 @@ Everything happens in a simulation of the newest block. Nothing is bought, and n
 2. A new random wallet gets some of the token from that market.
 3. An hour later on the simulated clock, it sends a part back, once by itself and once the way most apps do it, through Permit2.
 4. Up to four recent holders try the same with a part of what they hold.
+5. If its largest market is on Uniswap v4, another new wallet buys it there for a few dollars through Uniswap’s own router and sells it again an hour later. The page says what both together cost.
 
 We count what really arrives. A token that says “done” and moves nothing fails the test.
 
@@ -39,8 +40,8 @@ Large, honest tokens have such functions too. Stock Tokens and USDG are run by c
 
 - **The price.** A token that can be sold can still fall to nothing.
 - **How much the market can take.** Selling a lot at once can move the price far against you.
-- **The market’s own fee.** Every market takes one, and it is not part of the token. For $NODR it is described [here](/docs/token).
-- **Rules inside a market.** Uniswap v4 lets a market have code of its own. The page says so when a market has some. We test the token, not that code, so look at when it was last sold for real.
+- **What a large trade costs.** Our trade is small. For $NODR the fee of its market is described [here](/docs/token).
+- **Every market.** Uniswap v4 lets a market have code of its own, which can take a fee or refuse a sale. We try up to three markets where it was traded lately and count the best one. The page says so when we could not try any.
 - **Markets outside Uniswap.** If a token trades only somewhere else, the page says that we could not test it.
 
 ## What we keep

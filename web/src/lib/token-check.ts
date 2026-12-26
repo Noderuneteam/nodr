@@ -14,6 +14,7 @@ export interface TokenReport {
     holdersTried: number;
     holdersCanSell: number;
   } | null;
+  trade: { canSell: boolean; lost: number } | null;
   lastSale: number | null;
   recentRead: boolean;
   owner: string | null;
@@ -66,9 +67,11 @@ export function facts(r: TokenReport, now?: number): { ask: string; answer: stri
       ask: "Can you sell it?",
       answer: !s
         ? "We could not test it."
-        : s.canSell
-          ? `Yes, right now. In our test a new wallet bought it and sold it again an hour later.${holders}`
-          : `No. In our test a new wallet bought it and could not sell it.${holders}`,
+        : s.canSell && r.trade?.canSell === false
+          ? "No. In our test a new wallet bought it in its market and could not sell it back."
+          : s.canSell
+            ? `Yes, right now. In our test a new wallet bought it and sold it again an hour later.${holders}`
+            : `No. In our test a new wallet bought it and could not sell it.${holders}`,
     },
     {
       ask: "What does the token itself take?",
@@ -78,6 +81,14 @@ export function facts(r: TokenReport, now?: number): { ask: string; answer: stri
           ? `${cost.join(", ")}. The market’s own fee comes on top.`
           : "Nothing. The market’s own fee comes on top.",
     },
+    ...(r.trade?.canSell
+      ? [
+          {
+            ask: "What does it cost to buy and sell it?",
+            answer: `${percent(r.trade.lost)} for both together in our test, with all fees, for a trade of a few dollars.`,
+          },
+        ]
+      : []),
     {
       ask: "When was it last sold for real?",
       answer:
@@ -97,7 +108,7 @@ export function facts(r: TokenReport, now?: number): { ask: string; answer: stri
       ask: "Where did we test it?",
       answer: !r.market
         ? "We found no Uniswap market for it."
-        : `On its largest ${r.market.name} market.${r.market.ownCode ? " The market runs code of its own, which can take a fee or refuse a trade. We don’t test that code." : ""}`,
+        : `On its largest ${r.market.name} market.${r.market.ownCode ? ` The market runs code of its own, which can take a fee or refuse a trade. ${r.trade ? "Our test went through it." : "We could not test that code."}` : ""}`,
     },
   ];
 }

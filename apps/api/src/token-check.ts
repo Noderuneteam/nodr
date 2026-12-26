@@ -25,6 +25,7 @@ export interface SimStep {
   from: Address;
   to: Address;
   data: Hex;
+  value?: bigint;
 }
 export interface SimAnswer {
   ok: boolean;
@@ -49,13 +50,22 @@ export interface TokenReads {
   /** Null when the range holds more than the RPC gives at once. */
   transfers(token: Address, fromBlock: bigint, toBlock: bigint): Promise<TokenTransfer[] | null>;
   receiptLogs(tx: Hex): Promise<{ address: string; topics: readonly Hex[]; data: Hex }[]>;
-  /** The two coins of a Uniswap v4 market, and the code it runs. Null: we could not find out. */
-  poolOf(id: Hex): Promise<PoolKey | null>;
+  /** What a Uniswap v4 market is made of. Null: we could not find out. `search` looks further, at a price. */
+  poolOf(id: Hex, search: boolean): Promise<PoolKey | null>;
+  /** Buys a token in a Uniswap v4 market for `spend` of its other coin and sells it again an hour later. */
+  trade(pool: PoolKey, token: Address, spend: bigint): Promise<TradeAnswer>;
 }
 export interface PoolKey {
   currency0: Address;
   currency1: Address;
+  fee: number;
+  tickSpacing: number;
   hooks: Address;
+}
+export interface TradeAnswer {
+  bought: boolean;
+  /** In hundredths of a percent, all fees included. Null: it could not be sold. */
+  lost: number | null;
 }
 
 export interface TokenOptions {
@@ -77,7 +87,7 @@ export interface TokenReport {
   known: boolean;
   verdict: Verdict;
   findings: TokenFinding[];
-  /** `ownCode`: the market runs code of its own, which we do not test. Null: unknown. */
+  /** `ownCode`: the market runs code of its own. Null: unknown. */
   market: { name: string; address: Address; ownCode: boolean | null } | null;
   /** The sale we simulated. Null: it could not be tried. Shares are in hundredths of a percent. */
   sale: {
@@ -87,6 +97,8 @@ export interface TokenReport {
     holdersTried: number;
     holdersCanSell: number;
   } | null;
+  /** A buy and a sale through a Uniswap v4 market. `lost` has all fees in it. Null: not tried, or not possible. */
+  trade: { canSell: boolean; lost: number } | null;
   /** When somebody last really sold it, in seconds. Null: none seen, or see recentRead. */
   lastSale: number | null;
   /** False: the newest transfers could not be read, so nothing is known about real sales. */
@@ -202,7 +214,7 @@ const transfer = (to: Address, amount: bigint) =>
   encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to, amount] });
 const percent = (bps: number) => `${(bps / 100).toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
 /** How much of `sent` did not arrive, in hundredths of a percent. */
-const lost = (sent: bigint, arrived: bigint) =>
+export const lost = (sent: bigint, arrived: bigint) =>
   arrived >= sent ? 0 : Number(((sent - arrived) * 10_000n) / sent);
 
 /**
@@ -304,14 +316,19 @@ export async function checkToken(
   const [sale, lastSold] = traded
     ? await Promise.all([
         trySale(reads, batch, token, market, recent ?? []),
-        findSale(
+        findSales(
           reads,
           token,
           stock.filter((p) => p.held > 0n),
           recent ?? [],
+          market.quote === null,
         ).catch(() => undefined),
       ])
     : [null, null];
+  const onV4 = traded && market.quote === null;
+  const inMarket: MarketTest = onV4
+    ? await tryMarkets(reads, o, token, lastSold?.pools ?? []).catch(down)
+    : { ownCode: traded ? false : null, trade: null, oneBlocks: false, refused: false };
   const recentRead = recent !== null && lastSold !== undefined;
   const lastSale = lastSold?.at ?? null;
 
@@ -370,6 +387,40 @@ export async function checkToken(
         costly(sale.lostOnSale),
         `Up to ${percent(sale.lostOnSale)} of what you sell is lost on the way to the market.`,
       );
+    const { trade } = inMarket;
+    if (trade && !trade.canSell)
+      add(
+        "MARKET_BLOCKS_SALE",
+        "block",
+        "In its market a new wallet could buy it in our test, but could not sell it back.",
+      );
+    else if (trade && trade.lost > 0)
+      add(
+        "TRADE_COST",
+        costly(trade.lost),
+        `Buying it in its market and selling it again cost ${percent(trade.lost)} in our test, all fees included.`,
+      );
+    if (inMarket.oneBlocks)
+      add(
+        "ONE_MARKET_BLOCKS",
+        "warn",
+        "In one of its markets it could be bought in our test, but not sold back.",
+      );
+    // Without a confirmed sale there is no market to try, and that has a warning of its own.
+    if (inMarket.refused)
+      add(
+        "MARKET_REFUSED_US",
+        unlessKnown("warn"),
+        "A new wallet could not buy it in its market in our test, so we don’t know if you could sell it there. Trading may be limited right now.",
+      );
+    else if (onV4 && lastSold && !trade && inMarket.ownCode !== false)
+      add(
+        "MARKET_NOT_TESTED",
+        unlessKnown("warn"),
+        inMarket.ownCode
+          ? "Its market runs code of its own, and we could not try a trade there."
+          : "We could not find out which Uniswap v4 market it trades in, so we could not try a trade there.",
+      );
     const stuck = sale.holdersTried - sale.holdersCanSell;
     if (stuck > 0)
       add(
@@ -427,10 +478,11 @@ export async function checkToken(
       ? {
           name: market.name,
           address: getAddress(market.address),
-          ownCode: market.quote ? false : (lastSold?.ownCode ?? null),
+          ownCode: inMarket.ownCode,
         }
       : null,
     sale,
+    trade: inMarket.trade,
     lastSale,
     recentRead,
     owner: givenUp ? null : owner,
@@ -459,6 +511,33 @@ async function newest(reads: TokenReads, token: Address): Promise<TokenTransfer[
   }
   return best.sort((a, b) => (a.block === b.block ? 0 : a.block > b.block ? -1 : 1));
 }
+
+const permit2Abi = parseAbi([
+  "function approve(address token, address spender, uint160 amount, uint48 expiration)",
+  "function transferFrom(address from, address to, uint160 amount, address token)",
+]);
+export const allowOnPermit2 = (from: Address, token: Address, spender: Address): SimStep => ({
+  from,
+  to: PERMIT2,
+  data: encodeFunctionData({
+    abi: permit2Abi,
+    functionName: "approve",
+    args: [token, spender, 2n ** 160n - 1n, 2 ** 47],
+  }),
+});
+/** Called by the wallet itself, as in a real sale: Permit2 is never the one who sends a transaction. */
+const throughPermit2 = (me: Address, to: Address, token: Address, amount: bigint): SimStep[] => [
+  allowOnPermit2(me, token, me),
+  {
+    from: me,
+    to: PERMIT2,
+    data: encodeFunctionData({
+      abi: permit2Abi,
+      functionName: "transferFrom",
+      args: [me, to, amount, token],
+    }),
+  },
+];
 
 /** Null when a new wallet cannot even get the token, so that selling it could not be tried. */
 async function trySale(
@@ -491,12 +570,13 @@ async function trySale(
     stock,
     // Most apps sell through Permit2, which some tokens treat differently from a plain transfer.
     at(me, encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [PERMIT2, maxUint256] })),
-    at(
-      PERMIT2,
-      encodeFunctionData({ abi: erc20Abi, functionName: "transferFrom", args: [me, market.address, part] }),
-    ),
+    ...throughPermit2(me, market.address, token, part),
     stock,
-    ...holders.flatMap((h) => [at(h.address, transfer(market.address, h.part)), stock]),
+    ...holders.flatMap((h) => [
+      at(me, balanceOf(h.address)),
+      at(h.address, transfer(market.address, h.part)),
+      stock,
+    ]),
   ];
   let first: SimAnswer[];
   let then: SimAnswer[];
@@ -519,10 +599,14 @@ async function trySale(
     return a !== null && b !== null && b > a ? b - a : 0n;
   };
   const plain = arrived(0, 2);
-  const throughApp = arrived(2, 5);
+  const throughApp = arrived(2, 6);
   const worst = plain < throughApp ? plain : throughApp;
   // Someone who gets next to nothing for it is as stuck as someone who can't sell at all.
-  const holderLoss = holders.map((h, i) => lost(h.part, arrived(5 + i * 2, 7 + i * 2)));
+  const holderLoss = holders.flatMap((h, i) => {
+    const base = 6 + i * 3;
+    // Whoever moved it away since we looked can't send it, and that says nothing about the token.
+    return (stockAt(base + 1) ?? 0n) < h.part ? [] : [lost(h.part, arrived(base, base + 3))];
+  });
   const free = holderLoss.filter((l) => l < 5_000);
   const lostOnBuy = lost(bought, got);
   return {
@@ -530,7 +614,7 @@ async function trySale(
     canSell: worst > 0n || (lostOnBuy > 5_000 && plain > 0n),
     lostOnBuy,
     lostOnSale: Math.max(worst > 0n ? lost(part, worst) : 0, ...free),
-    holdersTried: holders.length,
+    holdersTried: holderLoss.length,
     holdersCanSell: free.length,
   };
 }
@@ -540,26 +624,58 @@ interface Place {
   /** The other coin of a v2 or v3 market. Null: Uniswap v4, where all markets share one address. */
   quote: Address | null;
 }
+interface Sales {
+  /** When the newest one happened. */
+  at: number;
+  /** The Uniswap v4 markets it was traded in. */
+  pools: PoolKey[];
+}
+
+/** One check may ask for this much and no more, however a token fills its transactions. */
+const SALES_LOOKED_AT = 4;
+const POOLS_LOOKED_UP = 6;
+const POOLS_TRIED = 3;
+const SALES_MS = 12_000;
 
 /**
  * A token can write any transfer it likes into its own events. So a sale counts only if the market's own
  * record says that this very token went in, and not some other trade in the same transaction.
  */
-async function findSale(
+async function findSales(
   reads: TokenReads,
   token: Address,
   places: Place[],
   recent: TokenTransfer[],
-): Promise<{ at: number; ownCode: boolean | null } | null> {
+  /** Its largest market is on Uniswap v4, so we need to know which one that is. */
+  wantPools: boolean,
+): Promise<Sales | null> {
+  const until = Date.now() + SALES_MS;
   const official = new Map(places.map((p) => [p.address.toLowerCase(), p]));
   const me = token.toLowerCase();
   const signed = (data: Hex, i: number) =>
     BigInt.asIntN(256, BigInt(`0x${data.slice(2 + i * 64, 66 + i * 64)}`));
+  const pools = new Map<Hex, PoolKey | null>();
+  let searched = false;
+  const poolOf = async (id: Hex): Promise<PoolKey | null> => {
+    const known = pools.get(id);
+    if (known !== undefined) return known;
+    if (pools.size === POOLS_LOOKED_UP) return null;
+    let pool = await reads.poolOf(id, false);
+    if (!pool && !searched) {
+      searched = true;
+      pool = await reads.poolOf(id, true);
+    }
+    pools.set(id, pool);
+    return pool;
+  };
   const seen = new Set<Hex>();
+  const markets = new Map<Hex, PoolKey>();
+  let at: number | null = null;
   for (const t of recent) {
     const place = official.get(t.to.toLowerCase());
     if (!place || seen.has(t.tx)) continue;
-    if (seen.size === 4) break;
+    if (seen.size === SALES_LOOKED_AT || (at !== null && markets.size === POOLS_TRIED)) break;
+    if (Date.now() > until) throw new Error("it takes too long");
     seen.add(t.tx);
     const logs = (await reads.receiptLogs(t.tx)).filter(
       (l) => l.address.toLowerCase() === place.address.toLowerCase() && l.data.length >= 2 + 2 * 64,
@@ -568,18 +684,69 @@ async function findSale(
       if (place.quote) {
         const mine = me < place.quote.toLowerCase() ? 0 : 1;
         // Both count what came in as a number above zero.
-        if ((l.topics[0] === V3_SWAP || l.topics[0] === V2_SWAP) && signed(l.data, mine) > 0n)
-          return { at: await reads.blockTime(t.block), ownCode: false };
-        continue;
+        if ((l.topics[0] !== V3_SWAP && l.topics[0] !== V2_SWAP) || signed(l.data, mine) <= 0n) continue;
+        at ??= await reads.blockTime(t.block);
+        break;
       }
-      if (l.topics[0] !== V4_SWAP || !l.topics[1]) continue;
-      const pool = await reads.poolOf(l.topics[1]);
+      const id = l.topics[1];
+      if (l.topics[0] !== V4_SWAP || !id || (at !== null && markets.has(id))) continue;
+      const pool = await poolOf(id);
       if (!pool) continue;
       const mine = [pool.currency0, pool.currency1].findIndex((x) => x.toLowerCase() === me);
       // Uniswap v4 counts from the trader's side: what they pay is below zero.
-      if (mine >= 0 && signed(l.data, mine) < 0n)
-        return { at: await reads.blockTime(t.block), ownCode: BigInt(pool.hooks) !== 0n };
+      if (mine < 0) continue;
+      if (signed(l.data, mine) < 0n) at ??= await reads.blockTime(t.block);
+      // Where it was only bought is worth a try too: that is how a trap looks.
+      if (markets.size < POOLS_TRIED) markets.set(id, pool);
+      if (at !== null && markets.size === POOLS_TRIED) break;
     }
+    if (at !== null && !wantPools) break;
   }
-  return null;
+  return at === null ? null : { at, pools: [...markets.values()] };
+}
+
+interface MarketTest {
+  ownCode: boolean | null;
+  trade: TokenReport["trade"];
+  /** In one of its markets it could be bought but not sold. */
+  oneBlocks: boolean;
+  /** We had the money, and still could not buy it in any of them. */
+  refused: boolean;
+}
+
+/**
+ * Code inside a Uniswap v4 market can take a fee or refuse a sale, whatever the token itself does. So we buy
+ * and sell through the market too. Anybody can open a bad market for a good token, so the best one counts.
+ */
+async function tryMarkets(
+  reads: TokenReads,
+  o: TokenOptions,
+  token: Address,
+  pools: PoolKey[],
+): Promise<MarketTest> {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  let best: { pool: PoolKey; lost: number } | null = null;
+  let blocked: PoolKey | null = null;
+  let tried = false;
+  for (const pool of pools) {
+    const other = same(pool.currency0, token) ? pool.currency1 : pool.currency0;
+    // A few dollars at most: small enough for a small market.
+    const spend =
+      same(other, zeroAddress) || same(other, o.weth) ? 10n ** 15n : same(other, o.usdg) ? 2_000_000n : null;
+    if (spend === null) continue;
+    const got = await reads.trade(pool, token, spend);
+    tried = true;
+    if (!got.bought) continue;
+    if (got.lost === null) blocked ??= pool;
+    else if (!best || got.lost < best.lost) best = { pool, lost: got.lost };
+    if (best && best.lost < 1_000) break;
+  }
+  const pool = best?.pool ?? blocked;
+  const own = (p: PoolKey) => BigInt(p.hooks) !== 0n;
+  return {
+    ownCode: pool ? own(pool) : pools.length ? pools.some(own) : null,
+    trade: best ? { canSell: true, lost: best.lost } : blocked ? { canSell: false, lost: 10_000 } : null,
+    oneBlocks: best !== null && blocked !== null,
+    refused: tried && !pool,
+  };
 }

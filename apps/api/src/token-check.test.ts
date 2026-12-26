@@ -23,6 +23,7 @@ import {
   TokenUnavailableError,
   type PoolKey,
   type TokenReads,
+  type TradeAnswer,
 } from "./token-check.js";
 
 const at = (n: number) => getAddress(`0x${n.toString(16).padStart(40, "0")}`);
@@ -37,6 +38,10 @@ const lookups = parseAbi([
   "function getPool(address a, address b, uint24 fee) view returns (address)",
   "function getPair(address a, address b) view returns (address)",
   "function owner() view returns (address)",
+]);
+const permit2 = parseAbi([
+  "function approve(address token, address spender, uint160 amount, uint48 expiration)",
+  "function transferFrom(address from, address to, uint160 amount, address token)",
 ]);
 const abi = [...erc20Abi, ...lookups];
 const word = (v: bigint) => encodeAbiParameters([{ type: "uint256" }], [v]);
@@ -54,10 +59,13 @@ let t: {
   logs: "ok" | "wide" | "down";
   receipt: { address: Address; topics: Hex[]; data: Hex }[];
   pool: PoolKey | null;
+  /** What a trade in a market with this code of its own comes to. */
+  trades: (hooks: Address) => TradeAnswer;
   ownerSays: Hex | null;
 };
 let trouble: Error | null;
 let spies: { fresh: string[] };
+let asked: { pools: number; spent: bigint[] };
 let db: Db;
 
 const balance = (a: string) => t.balances.get(a.toLowerCase()) ?? 0n;
@@ -96,7 +104,8 @@ const reads: TokenReads = {
     const kept = new Map(t.balances);
     const allowed = new Set<string>();
     const run = (late: boolean) => (s: { from: string; to: string; data: Hex }) => {
-      const { functionName, args } = decodeFunctionData({ abi, data: s.data });
+      const own = s.to.toLowerCase() === PERMIT2.toLowerCase();
+      const { functionName, args } = decodeFunctionData({ abi: own ? permit2 : abi, data: s.data });
       if (functionName === "balanceOf") return { ok: true, data: word(balance(String(args![0]))) };
       if (functionName === "approve") {
         allowed.add(s.from.toLowerCase());
@@ -108,7 +117,7 @@ const reads: TokenReads = {
         bigint,
       ];
       if (from.toLowerCase() === PM.toLowerCase()) spies.fresh.push(to);
-      const arrives = t.moves(from.toLowerCase(), to.toLowerCase(), amount, s.from, late);
+      const arrives = t.moves(from.toLowerCase(), to.toLowerCase(), amount, own ? PERMIT2 : s.from, late);
       if (arrives === null || balance(from) < amount) return { ok: false, data: "0x" as Hex };
       if (functionName === "transferFrom" && !allowed.has(from.toLowerCase()))
         return { ok: false, data: "0x" as Hex };
@@ -131,7 +140,8 @@ const reads: TokenReads = {
     ];
   },
   receiptLogs: async () => t.receipt,
-  poolOf: async () => t.pool,
+  poolOf: async () => (asked.pools++, t.pool),
+  trade: async (pool, _token, spend) => (asked.spent.push(spend), t.trades(pool.hooks)),
 };
 /** What the market writes down about a trade: the amounts of its two coins, seen from the trader. */
 const swap = (address: Address, amount0: bigint, amount1: bigint) => ({
@@ -147,6 +157,7 @@ beforeEach(async () => {
   db = await createTestDb();
   trouble = null;
   spies = { fresh: [] };
+  asked = { pools: 0, spent: [] };
   t = {
     symbol: "MEME",
     code: "0x6001",
@@ -159,7 +170,8 @@ beforeEach(async () => {
     moves: (_f, _t, amount) => amount,
     logs: "ok",
     receipt: [swap(PM, 5n, -100n)],
-    pool: { currency0: zeroAddress, currency1: TOKEN, hooks: zeroAddress },
+    pool: { currency0: zeroAddress, currency1: TOKEN, fee: 100, tickSpacing: 1, hooks: zeroAddress },
+    trades: () => ({ bought: true, lost: 200 }),
     ownerSays: null,
   };
 });
@@ -174,7 +186,7 @@ describe("a token before you buy it", () => {
       sale: { canSell: true, lostOnBuy: 0, lostOnSale: 0, holdersTried: 1, holdersCanSell: 1 },
       lastSale: 1_700_000_000,
     });
-    expect(codes(r)).toEqual(["CAN_SELL", "NO_POWERS"]);
+    expect(codes(r)).toEqual(["CAN_SELL", "TRADE_COST", "NO_POWERS"]);
   });
 
   it("uses another unknown wallet every time", async () => {
@@ -233,7 +245,7 @@ describe("a token before you buy it", () => {
     const fakes: Partial<typeof t>[] = [
       { receipt: [swap(TOKEN, 5n, -100n)] },
       { receipt: [swap(PM, -5n, 100n)] }, // Somebody bought it.
-      { pool: { currency0: zeroAddress, currency1: USDG, hooks: zeroAddress } }, // Another token was sold.
+      { pool: { currency0: zeroAddress, currency1: USDG, fee: 100, tickSpacing: 1, hooks: zeroAddress } }, // Another token was sold.
       { pool: null },
       { receipt: [] },
     ];
@@ -266,6 +278,95 @@ describe("a token before you buy it", () => {
     t.code = "0x6001";
     t.slot = word(BigInt(at(0xf1)));
     expect(await check()).toMatchObject({ verdict: "WARN", codeCanChange: true });
+  });
+
+  describe("its market", () => {
+    const HOOKS = at(0xf2);
+    const own = () => Object.assign(t, { pool: { ...t.pool!, hooks: HOOKS } });
+
+    it("tells what buying and selling there costs", async () => {
+      own();
+      expect(await check()).toMatchObject({
+        verdict: "ALLOW",
+        market: { ownCode: true },
+        trade: { canSell: true, lost: 200 },
+      });
+      expect(asked.spent).toEqual([10n ** 15n]);
+      for (const [lost, verdict] of [
+        [1_500, "WARN"],
+        [9_800, "BLOCK"],
+      ] as const) {
+        t.trades = () => ({ bought: true, lost });
+        const r = await check();
+        expect(r.verdict).toBe(verdict);
+        expect(codes(r)[0]).toBe("TRADE_COST");
+      }
+    });
+
+    it("catches a market that only lets people in", async () => {
+      own();
+      t.trades = () => ({ bought: true, lost: null });
+      const r = await check();
+      expect(r).toMatchObject({ verdict: "BLOCK", sale: { canSell: true }, trade: { canSell: false } });
+      expect(codes(r)[0]).toBe("MARKET_BLOCKS_SALE");
+    });
+
+    it("warns about code that it could not test, and not about plain markets", async () => {
+      // Traded against a coin that we do not know: nothing to pay with.
+      Object.assign(t, { pool: { ...t.pool!, currency0: at(0xf3) } });
+      expect(await check()).toMatchObject({ verdict: "ALLOW", market: { ownCode: false }, trade: null });
+      own();
+      const r = await check();
+      expect(r).toMatchObject({ verdict: "WARN", market: { ownCode: true }, trade: null });
+      expect(codes(r)[0]).toBe("MARKET_NOT_TESTED");
+      expect(asked.spent).toEqual([]);
+    });
+
+    it("warns when it could not buy there", async () => {
+      t.trades = () => ({ bought: false, lost: null });
+      const r = await check();
+      expect(r).toMatchObject({ verdict: "WARN", trade: null });
+      expect(codes(r)[0]).toBe("MARKET_REFUSED_US");
+    });
+
+    it("counts the best of its markets, since anybody can open a bad one", async () => {
+      const BAD = at(0xf4);
+      const markets = [BAD, HOOKS].map((hooks) => ({ ...t.pool!, hooks }));
+      t.receipt = [1n, 2n].map((id) => ({ ...swap(PM, 5n, -100n), topics: [V4_SWAP, word(id)] }));
+      const poolOf = vi.spyOn(reads, "poolOf").mockImplementation(async (id) => markets[Number(id) - 1]!);
+      t.trades = (hooks) => ({ bought: true, lost: hooks === BAD ? 9_900 : 100 });
+      expect(await check()).toMatchObject({ verdict: "ALLOW", trade: { canSell: true, lost: 100 } });
+      t.trades = (hooks) => ({ bought: true, lost: hooks === BAD ? null : 100 });
+      expect(codes(await check())[0]).toBe("ONE_MARKET_BLOCKS");
+      poolOf.mockRestore();
+    });
+
+    it("finds the sale in a market that was bought in first", async () => {
+      own();
+      t.receipt = [swap(PM, -5n, 100n), swap(PM, 5n, -100n)];
+      expect(await check()).toMatchObject({
+        verdict: "ALLOW",
+        lastSale: 1_700_000_000,
+        trade: { lost: 200 },
+      });
+    });
+
+    it("looks up only a few markets, however full a transaction is", async () => {
+      t.pool = null;
+      t.receipt = Array.from({ length: 200 }, (_, i) => ({
+        ...swap(PM, 5n, -100n),
+        topics: [V4_SWAP, word(BigInt(i))],
+      }));
+      expect(codes(await check())).toContain("NO_SALE_SEEN");
+      expect(asked.pools).toBeLessThanOrEqual(7);
+    });
+
+    it("never turns a silent chain into an answer", async () => {
+      t.trades = () => {
+        throw new Error("Too Many Requests");
+      };
+      await expect(check()).rejects.toThrow(TokenUnavailableError);
+    });
   });
 
   it("does not blame the token when the network is busy", async () => {
@@ -301,6 +402,18 @@ describe("a token before you buy it", () => {
     expect(await check()).toMatchObject({ verdict: "BLOCK", sale: { canSell: true, holdersCanSell: 0 } });
     t.moves = (from, _to, amount) => (from === HOLDER.toLowerCase() ? (amount * 7n) / 10n : amount);
     expect(await check()).toMatchObject({ verdict: "WARN", sale: { lostOnSale: 3_000, holdersCanSell: 1 } });
+  });
+
+  it("does not count a holder who moved it away in the meantime", async () => {
+    const real = reads.simulate;
+    const simulate = vi.spyOn(reads, "simulate").mockImplementation((now, later) => {
+      t.balances.delete(HOLDER.toLowerCase());
+      return real(now, later);
+    });
+    const r = await check();
+    simulate.mockRestore();
+    expect(r).toMatchObject({ verdict: "WARN", sale: { canSell: true, holdersTried: 0 } });
+    expect(codes(r)).not.toContain("HOLDERS_STUCK");
   });
 
   it("does not take half of two numbers for a function", () => {

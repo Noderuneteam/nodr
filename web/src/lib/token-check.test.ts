@@ -9,6 +9,7 @@ const report: TokenReport = {
   findings: [],
   market: { name: "Uniswap v4", address: "0x00000000000000000000000000000000000000b1", ownCode: false },
   sale: { canSell: true, lostOnBuy: 0, lostOnSale: 0, holdersTried: 4, holdersCanSell: 4 },
+  trade: null,
   lastSale: 1_000,
   recentRead: true,
   owner: null,
@@ -36,12 +37,20 @@ describe("the token check in words", () => {
       "On its largest Uniswap v4 market.",
     ]);
   });
+  it("tells what its market did in our test", () => {
+    const market = { ...report.market!, ownCode: true };
+    const fine = answers({ market, trade: { canSell: true, lost: 582 } });
+    expect(fine[2]).toBe("5.8% for both together in our test, with all fees, for a trade of a few dollars.");
+    expect(fine.at(-1)).toMatch(/Our test went through it\.$/);
+    expect(answers({ market, trade: { canSell: false, lost: 10_000 } })[0]).toMatch(/^No\./);
+    expect(answers({ market }).at(-1)).toMatch(/We could not test that code\.$/);
+  });
   it("never answers for what was not tested", () => {
     const none = answers({ sale: null, market: null, lastSale: null });
     expect(none.slice(0, 2)).toEqual(["We could not test it.", "We could not test it."]);
     expect(answers({ lastSale: null, recentRead: false })[2]).toMatch(/could not read/);
     const market = { ...report.market!, ownCode: true };
-    expect(answers({ market })[4]).toMatch(/code of its own.*don’t test that code/);
+    expect(answers({ market })[4]).toMatch(/code of its own.*could not test that code/);
   });
   it("counts the holders who are stuck, and the cost", () => {
     const sale = { canSell: true, lostOnBuy: 500, lostOnSale: 1_250, holdersTried: 4, holdersCanSell: 1 };

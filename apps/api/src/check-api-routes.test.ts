@@ -107,6 +107,7 @@ const build = (open = true) =>
             transfers: async () => [],
             receiptLogs: async () => [],
             poolOf: async () => null,
+            trade: async () => ({ bought: false, lost: null }),
           },
         }
       : {}),

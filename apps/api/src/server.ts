@@ -161,7 +161,8 @@ async function main(): Promise<void> {
       getCode: (address) => client.getCode({ address }),
       blockTime: async (block) => Number((await client.getBlock({ blockNumber: block })).timestamp),
     },
-    tokenCheck: tokenReads(client, history!, wideReads),
+    // A share of its own, or token checks could keep footprints waiting.
+    tokenCheck: tokenReads(client, history!, createPacer(3_000)),
     ...(guard ? { guard } : {}),
     ...(ai ? { ai } : {}),
     compute: loadComputeConfig(),
