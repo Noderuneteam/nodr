@@ -30,6 +30,7 @@ import { loadComputeConfig } from "@noderune/compute";
 import { loadApiConfig } from "./config.js";
 import { loadGuard } from "./guard.js";
 import { KnownSites } from "./known-sites.js";
+import { tokenReads } from "./token-reads.js";
 
 const uiMultiplierAbi = parseAbi(["function uiMultiplier() view returns (uint256)"]);
 const symbolAbi = parseAbi(["function symbol() view returns (string)"]);
@@ -159,6 +160,7 @@ async function main(): Promise<void> {
       getCode: (address) => client.getCode({ address }),
       blockTime: async (block) => Number((await client.getBlock({ blockNumber: block })).timestamp),
     },
+    tokenCheck: tokenReads(client, history!),
     ...(guard ? { guard } : {}),
     ...(ai ? { ai } : {}),
     compute: loadComputeConfig(),

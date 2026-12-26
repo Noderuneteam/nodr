@@ -48,6 +48,15 @@ const check = (operationId: string, summary: string, request: string) => ({
     responses: { "200": ok("The verdict", ref("Verdict")), "4XX": checkRefused, "5XX": checkRefused },
   },
 });
+const lookup = (operationId: string, summary: string, answer: string) => ({
+  post: {
+    operationId,
+    tags: ["Checks"],
+    summary,
+    requestBody: { required: true, content: json(ref("OneAddress")) },
+    responses: { "200": ok("The answer", ref(answer)), "4XX": checkRefused, "5XX": checkRefused },
+  },
+});
 const counterparties = {
   type: "array",
   maxItems: 100,
@@ -70,7 +79,7 @@ export const OPENAPI = {
   openapi: "3.1.0",
   info: {
     title: "Noderune",
-    version: "0.5.2",
+    version: "0.5.3",
     description:
       "Rent machines, ask the private AI and check transactions with an API key. Machines and answers are paid from the balance of the key’s owner, never more in a day than the limit of the key. Checks are free.",
   },
@@ -194,6 +203,16 @@ export const OPENAPI = {
     ),
     "/api/check/v1/address": check("checkAddress", "Check an address before you pay it.", "AddressToCheck"),
     "/api/check/v1/domain": check("checkLink", "Check a website before you open it.", "LinkToCheck"),
+    "/api/check/v1/token": lookup(
+      "checkToken",
+      "Check a token before you buy it. A purchase and a sale are simulated, never sent.",
+      "TokenReport",
+    ),
+    "/api/check/v1/permissions": lookup(
+      "listPermissions",
+      "Every address that may still take tokens out of a wallet, the dangerous ones first.",
+      "PermissionReport",
+    ),
     "/api/ai/v1/models": {
       get: {
         operationId: "listModels",
@@ -386,6 +405,92 @@ export const OPENAPI = {
         required: ["url"],
         properties: { url: text("The link or the name of the site.") },
       },
+      OneAddress: {
+        type: "object",
+        additionalProperties: false,
+        required: ["address"],
+        properties: { address: text("The token, or the wallet.") },
+      },
+      TokenReport: {
+        description: "The verdict, and what it is based on.",
+        allOf: [ref("Verdict")],
+        type: "object",
+        properties: {
+          address: { type: "string" },
+          symbol: { type: ["string", "null"], description: "What it calls itself, if that is plain text." },
+          known: { type: "boolean", description: "True only for the real USDG, WETH and NODR." },
+          market: {
+            type: ["object", "null"],
+            description: "The largest Uniswap market. Null: none was found, so no sale was tested.",
+            properties: { name: { type: "string" }, address: { type: "string" } },
+          },
+          sale: {
+            type: ["object", "null"],
+            description: "The simulated trade. Null: it could not be tried, which is not a pass.",
+            properties: {
+              canSell: { type: "boolean" },
+              lostOnBuy: { type: "integer", description: "In hundredths of a percent. 500 is 5%." },
+              lostOnSale: { type: "integer", description: "In hundredths of a percent." },
+              holdersTried: { type: "integer" },
+              holdersCanSell: { type: "integer" },
+            },
+          },
+          lastSale: { type: ["integer", "null"], description: "Unix time of the last real sale we saw." },
+          recentRead: {
+            type: "boolean",
+            description: "False: the newest transfers could not be read, so lastSale says nothing.",
+          },
+          owner: { type: ["string", "null"] },
+          powers: { type: "array", items: { type: "string" }, description: "What its code lets someone do." },
+          codeCanChange: { type: "boolean" },
+        },
+      },
+      PermissionReport: {
+        type: "object",
+        required: ["address", "permissions", "complete"],
+        properties: {
+          address: { type: "string" },
+          complete: {
+            type: "boolean",
+            description: "False: something could not be read, so the list can be too short.",
+          },
+          permissions: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                token: { type: "string" },
+                symbol: { type: ["string", "null"] },
+                decimals: { type: ["integer", "null"] },
+                balance: {
+                  type: "string",
+                  description: "What the wallet holds, in the token’s smallest unit.",
+                },
+                allowance: { type: ["string", "null"], description: "Null: no limit." },
+                atRisk: { type: "string", description: "What could be taken right now." },
+                spender: { type: "string" },
+                spenderKind: { type: "string", description: "contract, wallet or delegated." },
+                listed: { type: ["string", "null"], description: "Why the threat list has the spender." },
+                level: { type: "string", description: "danger, open or limited." },
+                takeBack: {
+                  type: "object",
+                  description: "The transaction that ends it, for the owner of the wallet to agree to.",
+                  properties: { to: { type: "string" }, value: { type: "string" }, data: { type: "string" } },
+                },
+              },
+            },
+          },
+          tokensRead: { type: "integer" },
+          tokensHeld: { type: "integer" },
+          tokensLeftOut: { type: "integer", description: "Rare tokens we did not look at." },
+          tokensUnread: { type: "integer", description: "Tokens that gave no usable answer." },
+          since: {
+            type: ["integer", "null"],
+            description:
+              "Unix time. Older permissions show only if the app is a common one. Null: all of them.",
+          },
+        },
+      },
       Verdict: {
         type: "object",
         required: ["verdict", "findings"],
@@ -421,6 +526,10 @@ export const OPENAPI = {
               "invalid_request",
               "invalid_domain",
               "invalid_typed_data",
+              "busy",
+              "permissions_unavailable",
+              "token_unavailable",
+              "not_a_token",
             ],
           },
           message: text("The same in words."),

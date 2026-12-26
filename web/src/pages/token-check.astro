@@ -1,0 +1,53 @@
+---
+import TokenCheck from "../components/TokenCheck";
+import Tool from "../layouts/Tool.astro";
+---
+
+<Tool
+  share="token-check"
+  title="Can you sell this token? Noderune"
+  description="Test a token on Robinhood Chain before you buy it: can it be sold again, what does it take from a trade, and who can still change its rules. Free, no account."
+  heading="Know if you can sell before you buy."
+  lead="Some tokens let you in and never out. Paste the address, and we buy and sell it in a simulation first."
+  plate="rosette"
+  inks="list"
+  guide={{ href: "/docs/token-check", label: "How the test works" }}
+>
+  <section id="try">
+    <TokenCheck client:load />
+  </section>
+
+  <section class="how">
+    <h2>What we do with the address</h2>
+    <ol class="waits">
+      <li>
+        <strong>We find the market ourselves.</strong> Only pools made by Uniswap’s own contracts count, so a token
+        can’t send us to a fake one.
+      </li>
+      <li>
+        <strong>A brand-new wallet buys and sells.</strong> It is a random address, new for every test, so a token
+        can’t make an exception for it. Then a few recent holders try to sell too.
+      </li>
+      <li>
+        <strong>We read the code.</strong> It shows if someone can make more tokens, stop transfers, block wallets
+        or raise the cost after you bought.
+      </li>
+    </ol>
+  </section>
+
+  <section class="plain">
+    <h2>What this can’t tell you</h2>
+    <div>
+      <p>
+        If the price will hold. A token can pass every test here and be worth nothing tomorrow, because its
+        makers sold theirs or took the money out of the market. And what is true now can change, if someone has
+        the power to change it.
+      </p>
+      <p>
+        <a class="more" href="/check">
+          Check a transaction before you sign it
+        </a>
+      </p>
+    </div>
+  </section>
+</Tool>

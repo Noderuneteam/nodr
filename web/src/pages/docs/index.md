@@ -23,6 +23,7 @@ You don’t need an account, and you don’t have to connect a wallet to run a c
 ## Pick the tool for your problem
 
 - **“A site wants me to sign something.”** Use [Check](/docs/check).
+- **“Can I sell this token again?”** Open [Token check](/token-check).
 - **“Which apps can still take my tokens?”** Open [Permissions](/docs/permissions).
 - **“Someone sent me a strange message.”** Ask the [private AI](/docs/ai).
 - **“I already signed, and my money is moving.”** Go to [If you got hit](/docs/hit) now.

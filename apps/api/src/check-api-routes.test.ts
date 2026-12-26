@@ -1,6 +1,19 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { encodeFunctionData, maxUint256, parseAbi, type Hex } from "viem";
 import {
+  decodeFunctionData,
+  encodeAbiParameters,
+  encodeFunctionData,
+  encodeFunctionResult,
+  erc20Abi,
+  getAddress,
+  maxUint256,
+  multicall3Abi,
+  parseAbi,
+  type Address,
+  type Hex,
+} from "viem";
+import {
+  addSpenders,
   addThreat,
   createApiKey,
   ensureAccount,
@@ -12,7 +25,7 @@ import {
 } from "@noderune/db";
 import { createTestDb } from "@noderune/db/testing";
 import { createApp } from "./app.js";
-import { CHECKS_PER_MINUTE } from "./check-api-routes.js";
+import { CHECKS_PER_MINUTE, LOOKUPS_PER_MINUTE } from "./check-api-routes.js";
 import { loadApiConfig } from "./config.js";
 import { sha256 } from "./http.js";
 
@@ -25,6 +38,24 @@ let db: Db;
 let asked: number;
 let down: boolean;
 let app: ReturnType<typeof createApp>;
+
+const word = (v: bigint) => encodeAbiParameters([{ type: "uint256" }], [v]);
+/** Everything the chain is asked in one go: a wallet with 5 units of each token, 3 of them allowed to APP. */
+const chainCall = async (_to: Address, data: Hex): Promise<Hex> => {
+  if (down) throw new Error("down");
+  const list = decodeFunctionData({ abi: multicall3Abi, data }).args![0] as readonly { callData: Hex }[];
+  const said: Record<string, bigint> = {
+    "0x70a08231": 5n,
+    "0xdd62ed3e": 3n,
+    "0x313ce567": 6n,
+    "0x18160ddd": 9n,
+  };
+  return encodeFunctionResult({
+    abi: multicall3Abi,
+    functionName: "aggregate3",
+    result: list.map((c) => ({ success: true, returnData: word(said[c.callData.slice(0, 10)] ?? 0n) })),
+  });
+};
 
 const build = (open = true) =>
   createApp({
@@ -57,6 +88,21 @@ const build = (open = true) =>
             listedDomain: (d) => listedDomain(db, d),
             delegateAllowlist: [],
             tokenSymbol: async () => "USDG",
+          },
+          permissions: {
+            call: chainCall,
+            getCode: async () => "0x6080" as Hex,
+            blockTime: async () => 1_700_000_000,
+          },
+          tokenCheck: {
+            call: chainCall,
+            getCode: async (a) => (a === EOA ? "0x" : "0x6080"),
+            getSlot: async () => word(0n),
+            blockTime: async () => 1_700_000_000,
+            head: async () => 1_000n,
+            simulate: async () => [[], []],
+            transfers: async () => [],
+            receiptLogs: async () => [],
           },
         }
       : {}),
@@ -202,6 +248,8 @@ it("does the same over the Model Context Protocol", async () => {
     "check_typed_data",
     "check_address",
     "check_link",
+    "check_token",
+    "list_permissions",
   ]);
   expect(await call("check_transaction", approval)).toMatchObject({
     isError: false,
@@ -213,4 +261,58 @@ it("does the same over the Model Context Protocol", async () => {
     isError: true,
     said: { error: "invalid_request", fields: ["address"] },
   });
+});
+
+it("lists permissions, each with the transaction that ends it", async () => {
+  const USDG = "0x5fc5360d0400a0fd4f2af552add042d716f1d168";
+  const APP = "0x00000000000000000000000000000000000000b1";
+  await addSpenders(db, 4663, { fromBlock: 0n, toBlock: 9n }, [{ token: USDG, spender: APP, seen: 2 }]);
+  const { status, body } = await ask("v1/permissions", 1, { address: USER });
+  expect(status).toBe(200);
+  expect(body).toMatchObject({ complete: true, permissions: [{ symbol: "USDG", allowance: "3" }] });
+  const { to, value, data } = body.permissions[0].takeBack;
+  expect([to.toLowerCase(), value]).toEqual([USDG, "0"]);
+  expect(decodeFunctionData({ abi: erc20Abi, data })).toEqual({
+    functionName: "approve",
+    args: [getAddress(APP), 0n],
+  });
+});
+
+it("checks a token, and never turns trouble into an answer", async () => {
+  // Five units in a market are dust, so this token was not tested.
+  expect(await ask("v1/token", 1, { address: TOKEN })).toMatchObject({ status: 200, body: { sale: null } });
+  expect(await ask("v1/token", 1, { address: EOA })).toMatchObject({
+    status: 400,
+    body: { error: "not_a_token" },
+  });
+  expect(await ask("v1/token", null, { address: TOKEN })).toMatchObject({ status: 401 });
+  for (const request of [{}, { address: "0x12" }, { address: TOKEN, chain: 1 }])
+    expect(await ask("v1/token", 1, request)).toMatchObject({
+      status: 400,
+      body: { error: "invalid_request" },
+    });
+  down = true;
+  expect(await ask("v1/token", 1, { address: TOKEN })).toMatchObject({
+    status: 503,
+    body: { error: "token_unavailable" },
+  });
+  expect(await ask("v1/permissions", 1, { address: USER })).toMatchObject({
+    status: 503,
+    body: { error: "permissions_unavailable" },
+  });
+});
+
+it("gives an account fewer of the wide lookups, and agents the same ones", async () => {
+  for (let i = 0; i < LOOKUPS_PER_MINUTE; i++)
+    expect((await ask("v1/token", 1, { address: EOA })).status).toBe(400);
+  const { result } = (
+    await ask("mcp", 1, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: { name: "check_token", arguments: { address: TOKEN } },
+    })
+  ).body;
+  expect([result.isError, JSON.parse(result.content[0].text).error]).toEqual([true, "rate_limited"]);
+  expect((await ask("v1/address", 1, { address: TOKEN })).status).toBe(200);
 });

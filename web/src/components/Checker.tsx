@@ -286,6 +286,13 @@ function Answer({ request, result, recordedAt }: Shown) {
             </p>
           )}
           {changes.length > 0 && <p>{changes.join(". ")}.</p>}
+          {result.info?.kind === "contract" && (
+            <p>
+              <a className="more" href={`/token-check#${result.info.address}`}>
+                Is it a token? See if it can be sold
+              </a>
+            </p>
+          )}
           {(block || recordedAt) && (
             <p className="stamp">
               {recordedAt

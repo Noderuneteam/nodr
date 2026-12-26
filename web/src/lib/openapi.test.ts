@@ -27,6 +27,9 @@ describe("openapi.json says what the server does", () => {
         ...[
           ...between(check, "for (const [path, kind] of [", "] as const)").matchAll(/\["([a-z-]+)", /g),
         ].map((m) => `post /api/check/v1/${m[1]}`),
+        ...[...between(check, "for (const kind of [", "] as const)").matchAll(/"(\w+)"/g)].map(
+          (m) => `post /api/check/v1/${m[1]}`,
+        ),
       ].sort(),
     );
   });
@@ -44,7 +47,10 @@ describe("openapi.json says what the server does", () => {
     ]);
     const refused = [...check.matchAll(/refuse\(\s*\d+,\s*"(\w+)"/g)].map((m) => m[1]!);
     const invalid = between(checks, "readonly code: ", ",").match(/\w+/g)!;
-    expect([...schemas.CheckRefusal.properties.error.enum].sort()).toEqual([...refused, ...invalid].sort());
+    const looked = names(between(check, "const REFUSALS = {", "\n  } as const;").replace(/^ {2}/gm, ""));
+    expect([...schemas.CheckRefusal.properties.error.enum].sort()).toEqual(
+      [...new Set([...refused, ...invalid, ...looked])].sort(),
+    );
   });
   it("has the fields of a rental", () => {
     const view = between(gpu, "const view = (j: Job) => ({", "});").replace(

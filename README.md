@@ -7,6 +7,7 @@ by the minute. The site is at [noderune.com](https://noderune.com).
 | Tool        | What it does                                                                                             |
 | ----------- | -------------------------------------------------------------------------------------------------------- |
 | Check       | Simulates a transaction or reads a signature request, and says what it would take from you               |
+| Token check | Buys and sells a token in a simulation, and shows who can still change its rules                         |
 | Permissions | Lists who may still take tokens out of a wallet, and takes the permission back                           |
 | Extension   | Runs the same check in the browser, before the wallet opens                                              |
 | Explain     | Puts the result in plain words, with a model that runs in a verified enclave. It never decides a verdict |

@@ -83,7 +83,7 @@ const BATCH = 1_000;
 const MAX_CALLS = 120;
 const PLAIN_SYMBOL = /^[A-Za-z0-9$_.+-]{1,16}$/;
 /** The batch itself broke, which one token in it can cause. Anything else is the RPC's own trouble. */
-const BROKE = /gas|revert|execution|response size|too large/i;
+export const BROKE = /gas|revert|execution|response size|too large/i;
 
 interface Call {
   to: Address;
@@ -110,10 +110,14 @@ const isBreaker = (token: string) => {
  */
 function batcher(reads: PermissionReads) {
   let calls = 0;
+  let skipped = false;
   const run = async (list: Call[], again = false): Promise<(Hex | null)[]> => {
     if (list.length === 0) return [];
     if (list.length === 1 && isBreaker(list[0]!.to.toLowerCase())) return [null];
-    if (++calls > MAX_CALLS) return list.map(() => null);
+    if (++calls > MAX_CALLS) {
+      skipped = true;
+      return list.map(() => null);
+    }
     try {
       const data = await reads.call(
         MAINNET.multicall3,
@@ -139,6 +143,8 @@ function batcher(reads: PermissionReads) {
     }
   };
   return {
+    /** The budget ran out, so some tokens were never asked. Not the same as a token that can't answer. */
+    skipped: () => skipped,
     async all(list: Call[]): Promise<(Hex | null)[]> {
       const parts: Call[][] = [];
       for (let i = 0; i < list.length; i += BATCH) parts.push(list.slice(i, i + BATCH));
@@ -154,7 +160,7 @@ function batcher(reads: PermissionReads) {
 const uint = (data: Hex | null | undefined): bigint | null =>
   data && data.length >= 66 ? BigInt(data.slice(0, 66)) : null;
 
-function symbolOf(data: Hex | null | undefined): string | null {
+export function symbolOf(data: Hex | null | undefined): string | null {
   if (!data || data.length < 66) return null;
   let text: string;
   try {
@@ -292,7 +298,12 @@ export async function readPermissions(
     since: covered.fromBlock === 0n ? null : await reads.blockTime(covered.fromBlock).catch(unavailable),
     complete:
       // An allowance without an answer is unknown, not zero.
-      allowances.every((a) => a !== null) && looked.length >= heldAll.length && !main.cut && !others.cut,
+      allowances.every((a) => a !== null) &&
+      !mainBatch.skipped() &&
+      !batch.skipped() &&
+      looked.length >= heldAll.length &&
+      !main.cut &&
+      !others.cut,
   };
 }
 

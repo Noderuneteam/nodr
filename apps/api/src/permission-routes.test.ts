@@ -205,6 +205,8 @@ it("many hostile tokens cannot use up the reads of the main tokens", async () =>
   expect(status).toBe(200);
   expect(body.permissions.map((p) => p.symbol)).toContain("USDG");
   expect(body.tokensUnread).toBeGreaterThanOrEqual(60);
+  // Some tokens were never asked, so this must not read as an all-clear.
+  expect(body.complete).toBe(false);
   expect(calls).toBeLessThan(130);
 });
 

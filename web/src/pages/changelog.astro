@@ -24,8 +24,13 @@ const VERSIONS: Version[] = [
     id: "v0.5.3",
     day: "2026-12-27",
     date: "27 December 2026",
-    about: "See who can still take your tokens, and stop them.",
+    about: "Know if a token can be sold before you buy it, and who can still take the ones you have.",
     changes: [
+      {
+        name: "Token check",
+        href: "/token-check",
+        text: "Paste a token and we buy and sell it in a simulation, with a new wallet the token has never seen. You see if it can be sold, what it takes from a trade, when somebody last sold it for real and who can still change its rules.",
+      },
       {
         name: "Permissions",
         href: "/permissions",
@@ -35,6 +40,11 @@ const VERSIONS: Version[] = [
         name: "Take a permission back",
         href: "/docs/permissions",
         text: "One button ends it with your own wallet, for the network fee alone. The row changes only when the chain says the permission is really gone.",
+      },
+      {
+        name: "Both for your agent",
+        href: "/docs/check-api",
+        text: "With an API key, your agent can check a token before it buys and list who may take tokens from a wallet, each with the transaction that ends it. Free, over MCP or HTTP.",
       },
     ],
     fixed: [

@@ -25,7 +25,7 @@ url = "https://noderune.com/api/check/mcp"
 bearer_token_env_var = "NODERUNE_KEY"
 ```
 
-The agent gets four tools: `check_transaction`, `check_typed_data`, `check_address` and `check_link`.
+The agent gets six tools: `check_transaction`, `check_typed_data`, `check_address`, `check_link`, `check_token` and `list_permissions`.
 
 ## Or call it yourself
 
@@ -40,7 +40,11 @@ curl -s -H "$AUTH" -H "$JSON" $BASE/typed-data \
   -d '{"signer":"0x…","typedData":{"domain":{},"types":{},"primaryType":"","message":{}}}'
 curl -s -H "$AUTH" -H "$JSON" $BASE/address -d '{"address":"0x…"}'
 curl -s -H "$AUTH" -H "$JSON" $BASE/domain -d '{"url":"https://…"}'
+curl -s -H "$AUTH" -H "$JSON" $BASE/token -d '{"address":"0x…"}'
+curl -s -H "$AUTH" -H "$JSON" $BASE/permissions -d '{"address":"0x…"}'
 ```
+
+`/token` does the same as the [Token check](/token-check): it simulates a purchase and a sale and answers with a verdict. `/permissions` lists who may still take tokens out of a wallet. Each entry has `takeBack`, the transaction that ends it. Let the owner of the wallet agree before you send one. An account can ask these two 12 times a minute together.
 
 Transactions and signatures are checked for Robinhood Chain. If a transaction carries EIP-7702 authorizations, send them as `authorizationList`. A field we don’t know is refused, so nothing goes unchecked without you noticing. With `counterparties`, a list of up to 100 addresses you already deal with, look-alikes of those are found too. All fields are in [openapi.json](/openapi.json).
 

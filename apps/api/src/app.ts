@@ -20,8 +20,9 @@ import type { ApiConfig } from "./config.js";
 import { BadJsonError, createRouteKit, type App, type AppEnv, type RouteKit } from "./http.js";
 import { registerImmunityRoutes } from "./immunity-routes.js";
 import { registerPaymentRoutes } from "./payment-routes.js";
-import { registerPermissionRoutes } from "./permission-routes.js";
+import { lookupsOf, registerLookupRoutes } from "./lookups.js";
 import type { PermissionReads } from "./permissions.js";
+import type { TokenReads } from "./token-check.js";
 import { registerPrivacyRoutes, type PrivacyDeps } from "./privacy-routes.js";
 import { RateLimiter } from "./rate-limit.js";
 import { registerCheckApiRoutes } from "./check-api-routes.js";
@@ -57,6 +58,7 @@ export interface ApiDeps {
   privacy?: PrivacyDeps;
   /** Reads who may take a wallet's tokens. Without it that route answers 503. */
   permissions?: PermissionReads;
+  tokenCheck?: TokenReads;
   /** GPU rental settings. Without it compute is off (offers list is empty, orders answer 503). */
   compute?: ComputeConfig;
   /** Token perks and daily limits. Without it: no token, default limits. */
@@ -172,7 +174,22 @@ export function createApp(deps: ApiDeps): App {
     autoMicro: config.withdrawAutoMicro,
   });
   registerSecurityRoutes(app, kit, db, deps.security);
-  registerCheckApiRoutes(app, kit, db, deps.security);
+  const lookups = lookupsOf(
+    db,
+    { permissions: deps.permissions, token: deps.tokenCheck },
+    {
+      chainId,
+      weth: config.WETH_ADDRESS,
+      usdg: config.USDG_ADDRESS,
+      known: [
+        { address: config.USDG_ADDRESS, symbol: "USDG" },
+        { address: config.WETH_ADDRESS, symbol: "WETH" },
+        ...(perks.token ? [{ address: perks.token.address, symbol: "NODR" }] : []),
+      ],
+    },
+  );
+  registerLookupRoutes(app, kit, lookups);
+  registerCheckApiRoutes(app, kit, db, deps.security, lookups);
   registerAgentWalletRoutes(app, kit, deps.security, deps.guard, { chainId, now });
   registerAiRoutes(app, kit, deps.security, deps.ai, async (accountId) =>
     takeDaily(db, accountId, "ai", (await perksFor(db, perks, accountId)).aiPerDay),
@@ -185,14 +202,6 @@ export function createApp(deps: ApiDeps): App {
   });
   registerImmunityRoutes(app, kit, db, { chainId });
   registerTokenRoutes(app, kit, db, perks);
-  registerPermissionRoutes(app, kit, db, deps.permissions, {
-    chainId,
-    known: [
-      { address: config.USDG_ADDRESS, symbol: "USDG" },
-      { address: config.WETH_ADDRESS, symbol: "WETH" },
-      ...(perks.token ? [{ address: perks.token.address, symbol: "NODR" }] : []),
-    ],
-  });
   registerPrivacyRoutes(app, kit, db, deps.privacy, {
     chainId,
     tokens: [config.USDG_ADDRESS, config.WETH_ADDRESS],

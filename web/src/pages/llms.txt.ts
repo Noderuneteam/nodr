@@ -33,8 +33,8 @@ A person starts: they sign in with their wallet, add funds, and make an API key 
 
 ## Check before you sign, pay or open a link
 
-- MCP server (Streamable HTTP): ${at("/api/check/mcp")} with the same header and any key. Tools: check_transaction, check_typed_data, check_address, check_link. Free.
-- HTTP: ${at("/api/check/v1")}, with POST to /tx, /typed-data, /address and /domain.
+- MCP server (Streamable HTTP): ${at("/api/check/mcp")} with the same header and any key. Tools: check_transaction, check_typed_data, check_address, check_link, check_token (can it be sold again?), list_permissions (who may still take tokens from a wallet). Free.
+- HTTP: ${at("/api/check/v1")}, with POST to /tx, /typed-data, /address, /domain, /token and /permissions.
 - BLOCK means stop. WARN means ask your user. ALLOW means no rule found a problem, not that it is safe. An error means stop.
 
 ## Ask the private AI

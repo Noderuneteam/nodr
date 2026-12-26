@@ -3592,6 +3592,10 @@ mark {
   display: grid;
   gap: 0.5rem;
 }
+.finding .rows {
+  padding-left: 0;
+  gap: 0;
+}
 .finding-from {
   font-weight: 600;
   border-top: 1px solid var(--line);
