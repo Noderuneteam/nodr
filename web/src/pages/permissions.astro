@@ -1,0 +1,52 @@
+---
+import Permissions from "../components/Permissions";
+import Tool from "../layouts/Tool.astro";
+---
+
+<Tool
+  share="permissions"
+  title="Who can take your tokens: Noderune"
+  description="See every address that may still take tokens out of your wallet on Robinhood Chain, and take the permission back. Free, no account."
+  heading="See who can still take your tokens."
+  lead="Apps ask for permission to move your tokens, and most never give it back. Here is the list, with a button to end each one."
+  plate="whorl"
+  inks="check"
+  guide={{ href: "/docs/permissions", label: "How permissions work" }}
+>
+  <section class="stack" id="try">
+    <Permissions client:load />
+  </section>
+
+  <section class="how">
+    <h2>What happens when you take one back</h2>
+    <ol class="waits">
+      <li>
+        <strong>Your wallet opens with one transaction.</strong> It sets that permission to 0. It moves no
+        tokens and costs only the network fee.
+      </li>
+      <li>
+        <strong>We ask the chain again.</strong> The row changes only when the chain itself says that nothing
+        is left to take.
+      </li>
+      <li>
+        <strong>The app asks again when you next use it.</strong> Nothing breaks, and you lose nothing you had
+        in it.
+      </li>
+    </ol>
+  </section>
+
+  <section class="plain">
+    <h2>What this can’t do</h2>
+    <div>
+      <p>
+        Taking a permission back stops the next theft. It doesn’t return what is already gone. And if someone
+        has your recovery phrase, they need no permission: move what is left to a new wallet first.
+      </p>
+      <p>
+        <a class="more" href="/docs/hit">
+          What to do if you got hit
+        </a>
+      </p>
+    </div>
+  </section>
+</Tool>

@@ -3652,6 +3652,63 @@ mark {
 .rows.is-findings li > span {
   max-width: 64ch;
 }
+.permits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+}
+.permits > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem clamp(1.5rem, 4vw, 4rem);
+  align-items: center;
+  padding: clamp(1.25rem, 2.5vw, 2rem) 0;
+  border-top: 1px solid var(--line);
+}
+.permits > li > div:first-child {
+  display: grid;
+  gap: 0.4rem;
+  min-width: 0;
+}
+.permits h3 {
+  font-size: clamp(1.375rem, 2.2vw, 1.875rem);
+  line-height: 1.15;
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+}
+.permits [data-level="danger"] h3 {
+  color: var(--danger);
+}
+.permits [data-level="done"] h3 {
+  color: var(--soft);
+  text-decoration: line-through;
+}
+.permits [data-level="done"] .says {
+  color: var(--ok);
+}
+.permits p {
+  max-width: 64ch;
+}
+.permits p:not(.says) {
+  color: var(--soft);
+}
+.permits .says:empty {
+  display: none;
+}
+.permit-act {
+  max-width: 17rem;
+}
+@media (max-width: 44rem) {
+  .permits > li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .permit-act,
+  .permit-act .button {
+    width: 100%;
+    max-width: none;
+  }
+}
 .codebox {
   display: block;
   width: 100%;

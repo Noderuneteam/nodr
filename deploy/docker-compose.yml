@@ -164,7 +164,7 @@ services:
   privacy:
     <<: *app
     command: ["node", "--import", "tsx", "workers/src/privacy/worker-cli.ts"]
-    mem_limit: 192m
+    mem_limit: 320m
 
   immunity:
     <<: *app

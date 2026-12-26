@@ -20,6 +20,8 @@ import type { ApiConfig } from "./config.js";
 import { BadJsonError, createRouteKit, type App, type AppEnv, type RouteKit } from "./http.js";
 import { registerImmunityRoutes } from "./immunity-routes.js";
 import { registerPaymentRoutes } from "./payment-routes.js";
+import { registerPermissionRoutes } from "./permission-routes.js";
+import type { PermissionReads } from "./permissions.js";
 import { registerPrivacyRoutes, type PrivacyDeps } from "./privacy-routes.js";
 import { RateLimiter } from "./rate-limit.js";
 import { registerCheckApiRoutes } from "./check-api-routes.js";
@@ -53,6 +55,8 @@ export interface ApiDeps {
   ai?: ChatProvider;
   /** Stealth lookups and footprint reads. Without it those routes answer 503 (the announcement feed still works). */
   privacy?: PrivacyDeps;
+  /** Reads who may take a wallet's tokens. Without it that route answers 503. */
+  permissions?: PermissionReads;
   /** GPU rental settings. Without it compute is off (offers list is empty, orders answer 503). */
   compute?: ComputeConfig;
   /** Token perks and daily limits. Without it: no token, default limits. */
@@ -181,6 +185,14 @@ export function createApp(deps: ApiDeps): App {
   });
   registerImmunityRoutes(app, kit, db, { chainId });
   registerTokenRoutes(app, kit, db, perks);
+  registerPermissionRoutes(app, kit, db, deps.permissions, {
+    chainId,
+    known: [
+      { address: config.USDG_ADDRESS, symbol: "USDG" },
+      { address: config.WETH_ADDRESS, symbol: "WETH" },
+      ...(perks.token ? [{ address: perks.token.address, symbol: "NODR" }] : []),
+    ],
+  });
   registerPrivacyRoutes(app, kit, db, deps.privacy, {
     chainId,
     tokens: [config.USDG_ADDRESS, config.WETH_ADDRESS],
@@ -196,8 +208,10 @@ export function createApp(deps: ApiDeps): App {
     now,
   );
   registerGpuApiRoutes(app, kit, db, desk);
+  const { ai } = deps;
   registerAdminRoutes(app, db, {
     chainId,
+    ...(ai?.attestation ? { aiVerified: async () => (await ai.attestation!()) !== null } : {}),
     ...(deps.ownWallets ? { ownWallets: deps.ownWallets } : {}),
     ...(deps.incoming ? { incoming: deps.incoming } : {}),
   });

@@ -21,6 +21,30 @@ interface Version {
 /** Newest first. Only what visitors can use or notice belongs here. */
 const VERSIONS: Version[] = [
   {
+    id: "v0.5.3",
+    day: "2026-12-27",
+    date: "27 December 2026",
+    about: "See who can still take your tokens, and stop them.",
+    changes: [
+      {
+        name: "Permissions",
+        href: "/permissions",
+        text: "Paste a wallet and see every address that may still take tokens out of it, the dangerous ones first. It is free and needs no sign-in, and we don’t keep the address.",
+      },
+      {
+        name: "Take a permission back",
+        href: "/docs/permissions",
+        text: "One button ends it with your own wallet, for the network fee alone. The row changes only when the chain says the permission is really gone.",
+      },
+    ],
+    fixed: [
+      "The private AI answers again. It had switched itself off on 24 December, when the enclave moved to a new version that we had not reviewed yet.",
+      "Payments and stealth notes are read without the pauses that a backup connection to the chain caused.",
+      "A Footprint report no longer fails when the chain asks us to read a wallet’s history in smaller parts.",
+      "The guide for people who got hit now ends permissions here, not on another site.",
+    ],
+  },
+  {
     id: "v0.5.2",
     day: "2026-12-23",
     date: "23 December 2026",

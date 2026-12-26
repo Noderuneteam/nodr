@@ -1,6 +1,6 @@
 import { erc20Abi, getAddress } from "viem";
 import { z } from "zod";
-import { chainFor, createChainClient, erc20TransferEvent, parseRpcUrls } from "@noderune/chain";
+import { chainFor, erc20ApprovalEvent, erc20TransferEvent } from "@noderune/chain";
 import { loadBaseConfig, loadPerksConfig } from "@noderune/core";
 import { createPgDb, pruneDailyUsage } from "@noderune/db";
 import {
@@ -17,6 +17,7 @@ import { requireSafeBlocks, settledBlock, verifiedClients } from "../chain.js";
 import { createLogger, safeErrorText, sleep } from "../runtime.js";
 import { nextGapSeconds, sampleHolders } from "../token/holders.js";
 import { indexAnnouncements, type AnnouncementSource } from "./announcements.js";
+import { countSpenders, indexPermissions, MAX_WINDOW, type PermissionSource } from "./permissions.js";
 import { backfillNext, indexWalletTransfers, type TransferSource } from "./transfers.js";
 
 const POLL_MS = 30_000;
@@ -115,10 +116,7 @@ async function main(): Promise<void> {
   };
   // Backfills read wide log ranges, which the RPC rate-limits per IP (shared with the payments
   // watcher and the API): one every 5 s from here.
-  const historyReader = viemLogReader(
-    createChainClient(network, parseRpcUrls(config.RPC_URLS)),
-    createPacer(5_000),
-  );
+  const historyReader = viemLogReader(pinned[0]!, createPacer(5_000));
 
   const db = createPgDb(config.DATABASE_URL);
   let stopping = false;
@@ -162,6 +160,20 @@ async function main(): Promise<void> {
     }
   })();
 
+  const permissions: PermissionSource = {
+    targetBlock: () => source.targetBlock(),
+    async spenders(fromBlock, toBlock) {
+      const c = client();
+      await c.getBlock({ blockNumber: toBlock });
+      const logs = await refusable(
+        c.getLogs({ event: erc20ApprovalEvent[0], fromBlock, toBlock, strict: true }),
+      );
+      return countSpenders(logs.map((l) => ({ token: l.address, spender: l.args.spender })));
+    },
+  };
+  const pace = { blocks: MAX_WINDOW / 4n };
+  let indexed = false;
+
   while (!stopping) {
     try {
       await indexAnnouncements({
@@ -197,6 +209,23 @@ async function main(): Promise<void> {
     } catch (err) {
       turn++;
       log("transfers.failed", { error: safeErrorText(err) });
+    }
+    try {
+      const { done } = await indexPermissions({
+        db,
+        chainId: chain.id,
+        source: permissions,
+        pace,
+        olderReads: 5,
+        pause: () => sleep(15_000, () => stopping),
+      });
+      if (done && !indexed) log("permissions.complete");
+      indexed = done;
+    } catch (err) {
+      turn++;
+      log("permissions.failed", { error: safeErrorText(err) });
+      // The payment reader shares this RPC. When it is short of room, this index is the one that waits.
+      await sleep(120_000, () => stopping);
     }
     await sleep(POLL_MS, () => stopping);
   }

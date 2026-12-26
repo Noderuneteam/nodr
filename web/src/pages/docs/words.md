@@ -6,7 +6,7 @@ description: "The terms you’ll meet in wallet windows and on this site, in pla
 
 ## Allowance or approval
 
-Permission for someone else to move a certain amount of your token. It stays until it is used up or you cancel it.
+Permission for someone else to move a certain amount of your token. It stays until it is used up or you [take it back](/permissions).
 
 ## Contract
 

@@ -15,6 +15,8 @@ interface Wallet {
   ethUsd: string | null;
 }
 interface Overview {
+  /** Null without an AI. Absent from an API that is older than this page. */
+  aiOn?: boolean | null;
   chain: { owner: Hash; contract: Wallet; payout: Wallet | null; settler: Wallet | null } | null;
   ethPriceUsd: string | null;
   owed: {
@@ -150,6 +152,12 @@ function Desk({ address }: { address: string }) {
                 : "Yours if every user took their money out today."}
             {o.ethPriceUsd === null && o.chain ? " There is no fresh ETH price, so ETH is not counted." : ""}
           </p>
+          {o.aiOn === false && (
+            <p className="money-stale">
+              The private AI is off for everyone. Its enclave runs software we have not reviewed, or could not
+              be reached.
+            </p>
+          )}
           {problem && <p className="money-stale">This may be out of date. {problem}</p>}
         </div>
         <div className="desk">

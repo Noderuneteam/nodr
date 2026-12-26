@@ -27,6 +27,8 @@ export interface AdminDeps {
   chainId: number;
   /** Balances of our own contract and wallets, read from the chain. */
   ownWallets?(): Promise<OwnWallets>;
+  /** False: the enclave does not pass our check, so the AI answers nobody. Absent without an AI. */
+  aiVerified?(): Promise<boolean>;
   /** What was paid into the contract after a block, by anyone. */
   incoming?(after: bigint): Promise<{ wei: bigint; usdgMicro: bigint }>;
 }
@@ -47,10 +49,11 @@ export function registerAdminRoutes(app: App, db: Db, deps: AdminDeps): void {
     const credited =
       wallets && (await readCursor(db, paymentCursorName(deps.chainId, wallets.contract.address)));
     const incoming = credited === null ? null : ((await deps.incoming?.(credited).catch(() => null)) ?? null);
-    const [owed, counts, price] = await Promise.all([
+    const [owed, counts, price, aiOn] = await Promise.all([
       getLiabilities(db),
       getOwnerCounts(db),
       latestPrice(db, deps.chainId, 900),
+      deps.aiVerified?.().catch(() => false) ?? null,
     ]);
     const view = (w: OwnWallet | null) =>
       w && {
@@ -86,6 +89,7 @@ export function registerAdminRoutes(app: App, db: Db, deps: AdminDeps): void {
       spareMicro: onHand === null ? null : (onHand - owedMicro).toString(),
       spareUsd: onHand === null ? null : formatUsd(onHand - owedMicro),
       waiting: { withdrawals: counts.withdrawalsToReview, reports: counts.reportsToReview },
+      aiOn,
       openRentals: counts.openRentals,
       accounts: counts.accounts,
     });

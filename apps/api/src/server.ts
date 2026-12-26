@@ -4,6 +4,7 @@ import { getConnInfo } from "@hono/node-server/conninfo";
 import {
   chainFor,
   createChainClient,
+  createPinnedClients,
   eip3009Abi,
   findPaymentsAfter,
   findUnconfirmedPayments,
@@ -53,7 +54,10 @@ async function main(): Promise<void> {
   const ai = loadAiProvider(process.env, log);
   // Wide log reads are rate-limited per IP (~1/s measured) and the payments watcher shares the
   // IP: footprint jobs take at most one every 2 s, leaving the rest for payments.
-  const footprintReader = viemLogReader(client, createPacer(2_000));
+  // Only the first RPC: a backup that refuses past blocks would hide that the first one only wanted a
+  // smaller range, and the report would fail instead of being read in halves.
+  const [history] = createPinnedClients(config.NODERUNE_NETWORK, parseRpcUrls(config.RPC_URLS));
+  const footprintReader = viemLogReader(history!, createPacer(2_000));
   log(ai ? "ai.ready" : "ai.disabled", ai ? { provider: ai.label, tier: ai.tier } : {});
 
   const guard = loadGuard(client);
@@ -149,6 +153,11 @@ async function main(): Promise<void> {
       tokenSymbol: (contract) =>
         client.readContract({ address: contract, abi: symbolAbi, functionName: "symbol" }).catch(() => null),
       delegateAllowlist: config.SECURITY_DELEGATE_ALLOWLIST,
+    },
+    permissions: {
+      call: async (to, data) => (await client.call({ to, data })).data ?? "0x",
+      getCode: (address) => client.getCode({ address }),
+      blockTime: async (block) => Number((await client.getBlock({ blockNumber: block })).timestamp),
     },
     ...(guard ? { guard } : {}),
     ...(ai ? { ai } : {}),

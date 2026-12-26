@@ -4,6 +4,7 @@ export const GITHUB = "https://github.com/Noderuneteam/nodr";
 /** Every page the header, the footer and the docs sidebar link to. */
 export const TOOLS = [
   { href: "/check", name: "Check" },
+  { href: "/permissions", name: "Permissions" },
   { href: "/threat-list", name: "Threat list" },
   { href: "/ai", name: "Private AI" },
   { href: "/privacy", name: "Privacy" },
@@ -20,6 +21,7 @@ export const MENUS: {
     name: "Shield",
     links: [
       { href: "/check", name: "Check", about: "See what a request would take from you" },
+      { href: "/permissions", name: "Permissions", about: "Who can still take your tokens" },
       { href: "/threat-list", name: "Threat list", about: "Reported scams that every check blocks" },
       { href: "/docs/extension", name: "Browser extension", about: "A warning before your wallet opens" },
       { href: "/privacy", name: "Privacy", about: "Stealth addresses and your footprint" },
@@ -58,6 +60,7 @@ export const DOCS: Doc[] = [
   { href: "/docs/stay-safe", title: "Stay safe", group: "Start", foot: true },
   { href: "/docs/hit", title: "If you got hit", group: "Start", foot: true },
   { href: "/docs/check", title: "Check a request", group: "Tools" },
+  { href: "/docs/permissions", title: "Take back permissions", group: "Tools" },
   { href: "/docs/extension", title: "Warnings before your wallet opens", group: "Tools", foot: true },
   { href: "/docs/report", title: "Report a scam", group: "Tools" },
   { href: "/docs/ai", title: "Ask the private AI", group: "Tools" },

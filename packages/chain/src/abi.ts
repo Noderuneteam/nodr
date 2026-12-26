@@ -4,6 +4,10 @@ export const erc20TransferEvent = parseAbi([
   "event Transfer(address indexed from, address indexed to, uint256 value)",
 ]);
 
+export const erc20ApprovalEvent = parseAbi([
+  "event Approval(address indexed owner, address indexed spender, uint256 value)",
+]);
+
 /** EIP-3009 functions and events as implemented by USDG. */
 export const eip3009Abi = parseAbi([
   "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",

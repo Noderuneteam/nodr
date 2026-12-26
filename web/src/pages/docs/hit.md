@@ -26,7 +26,7 @@ If a bot takes every bit of ETH you add for fees, stop adding it. You are feedin
 
 ## 4. Cancel the permission
 
-Use the approvals page of a block explorer or wallet you already trust, and set the allowance for that spender to zero. If you can’t do that quickly, move the token to a different wallet instead.
+Open [Permissions](/permissions), check your wallet and press **Take it back** on every line you don’t know. The dangerous ones are at the top. If you can’t do that quickly, move the token to a different wallet instead.
 
 ## 5. Report it
 

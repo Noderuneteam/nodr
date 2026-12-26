@@ -7,6 +7,9 @@ export function safeErrorText(err: unknown): string {
   let text: string;
   if (err && typeof err === "object" && "shortMessage" in err && typeof err.shortMessage === "string") {
     text = err.shortMessage;
+    // What the provider itself said: "Invalid parameters" alone hides that it wants an account, for one.
+    if ("details" in err && typeof err.details === "string" && !text.includes(err.details))
+      text = `${text.split("\n")[0]} (${err.details.split("\n")[0]!.slice(0, 160)})`;
   } else if (err instanceof Error) {
     text = err.message.split("\n")[0] ?? err.message;
   } else {

@@ -33,6 +33,15 @@ export const ACCEPTED_RELEASES: readonly AttestedRelease[] = [
     rtmr1: "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
     rtmr2: "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6",
   },
+  {
+    // Rolled out 2026-12-24 22:45 UTC on short notice. Same OS image and launcher as 2026-12-19; only the
+    // gateway source moved (a4b52d38 to 6f5a0d93). Its new log lines name requests, never their content.
+    name: "gateway-stable-2026-12-24",
+    composeHash: "9eb88e1681f6e177beb1fb61835f5d1bc4511970f5450798902df42082e057c6",
+    mrtd: "2a674327c50218dba880066b349b8d559d749ed68dce33fd651c184a877d084b07a9e583767a7ad5da13ed91deec2b70",
+    rtmr1: "21d36d7a206505748362d8d6621add7d1ffd286f9f0621a9186f78f4cf83d7534453349f8ba88e4855e43c083628c33a",
+    rtmr2: "d234c5ee806a40c0290470f72eba805ef56d002a03b671b663370d9567a4fde7e0e9b16860a12bf4c5bbafa75f5a85a6",
+  },
 ];
 
 export interface QuoteMeasurements {

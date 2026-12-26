@@ -23,6 +23,7 @@ You don’t need an account, and you don’t have to connect a wallet to run a c
 ## Pick the tool for your problem
 
 - **“A site wants me to sign something.”** Use [Check](/docs/check).
+- **“Which apps can still take my tokens?”** Open [Permissions](/docs/permissions).
 - **“Someone sent me a strange message.”** Ask the [private AI](/docs/ai).
 - **“I already signed, and my money is moving.”** Go to [If you got hit](/docs/hit) now.
 - **“I want to get paid without showing my balance.”** Use [stealth addresses](/docs/stealth).
@@ -31,7 +32,7 @@ You don’t need an account, and you don’t have to connect a wallet to run a c
 
 ## What works today
 
-Checks are open to everyone, right now. The threat list and its fingerprint are public. [Sign in with a wallet](/docs/pay) and you can report a scam, ask the AI and run Footprint. Stealth payments work without signing in.
+Checks and permissions are open to everyone, right now. The threat list and its fingerprint are public. [Sign in with a wallet](/docs/pay) and you can report a scam, ask the AI and run Footprint. Stealth payments work without signing in.
 
 You can add money, [rent a machine](/docs/machines) with it, and take out what you didn’t spend.
 
