@@ -133,8 +133,6 @@ const [V4_SWAP, V3_SWAP, V2_SWAP] = [
   ),
 ].map((e) => encodeEventTopics({ abi: [e] })[0]!) as [Hex, Hex, Hex];
 
-const TRANSFER = encodeEventTopics({ abi: erc20Abi, eventName: "Transfer" })[0]!;
-
 const IMPLEMENTATION_SLOT: Hex = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc";
 const BEACON_SLOT: Hex = "0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50";
 const CLONE = /^0x363d3d373d3d3d363d73([0-9a-f]{40})5af43d82803e903d91602b57fd5bf3/i;
@@ -467,9 +465,11 @@ export async function checkToken(
       add(
         "MARKET_NOT_TESTED",
         unlessKnown("warn"),
-        inMarket.untested || lastSold?.unknownMarket
+        inMarket.untested
           ? "We could not try a trade in one of its markets, so we don’t know what happens there."
-          : "We could not find out which Uniswap v4 market it trades in, so we could not try a trade there.",
+          : lastSold?.unknownMarket
+            ? "One of its latest trades went through a market that we could not identify, so we could not try that one."
+            : "We could not find out which Uniswap v4 market it trades in, so we could not try a trade there.",
       );
   }
   if (codeCanChange)
@@ -657,7 +657,7 @@ interface Sales {
   at: number;
   /** The Uniswap v4 markets it was traded in, the deepest first. */
   pools: Market[];
-  /** It was traded in a market that we could not identify. */
+  /** One of these trades went through a market that we could not identify. */
   unknownMarket: boolean;
 }
 
@@ -716,14 +716,7 @@ async function findSales(
     if (seen.size === SALES_LOOKED_AT) break;
     if (Date.now() > until) throw new Error("it takes too long");
     seen.add(t.tx);
-    const all = await reads.receiptLogs(t.tx);
-    /** The amounts of this token that moved, to recognise its trades in markets that we can't identify. */
-    const moved = new Set(
-      all
-        .filter((l) => l.address.toLowerCase() === me && l.topics[0] === TRANSFER && l.data.length === 66)
-        .map((l) => BigInt(l.data)),
-    );
-    const logs = all.filter(
+    const logs = (await reads.receiptLogs(t.tx)).filter(
       (l) => l.address.toLowerCase() === place.address.toLowerCase() && l.data.length >= 2 + 2 * 64,
     );
     for (const l of logs) {
@@ -738,8 +731,8 @@ async function findSales(
       if (l.topics[0] !== V4_SWAP || !id || (at !== null && markets.has(id))) continue;
       const pool = await poolOf(id);
       if (!pool) {
-        const size = (i: number) => (signed(l.data, i) < 0n ? -signed(l.data, i) : signed(l.data, i));
-        if (moved.has(size(0)) || moved.has(size(1))) unknownMarket = true;
+        // It may be another coin's, but only the token itself could tell us that.
+        unknownMarket = true;
         continue;
       }
       const mine = [pool.currency0, pool.currency1].findIndex((x) => x.toLowerCase() === me);

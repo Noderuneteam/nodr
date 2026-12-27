@@ -35,7 +35,6 @@ const PM = "0x8366a39CC670B4001A1121B8F6A443A643e40951";
 const HOLDER = at(0xd1);
 const V3 = at(0xb3);
 const OWNER = at(0xe1);
-const TRANSFER: Hex = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
 const V4_SWAP = "0x40e9cecb9f5f1f1c5b9c97dec2917b7ee92e57ba5563708daca94dd84ad7112f";
 const lookups = parseAbi([
   "function getPool(address a, address b, uint24 fee) view returns (address)",
@@ -434,15 +433,12 @@ describe("a token before you buy it", () => {
 
     it("says so when it was traded in a market that nobody can name", async () => {
       const hidden = { ...swap(PM, 7n, -70n), topics: [V4_SWAP, word(99n)] as Hex[] };
-      const moved = { address: TOKEN, topics: [TRANSFER, word(1n), word(2n)], data: word(70n) };
       const real = t.pool;
       const poolOf = vi
         .spyOn(reads, "poolOf")
         .mockImplementation(async (id) => (id === word(99n) ? null : real));
-      // Some other coin on the way of a longer trade is no concern.
+      // The token's own events don't have to admit that it was traded there.
       t.receipt = [swap(PM, 5n, -100n), hidden];
-      expect((await check()).verdict).toBe("ALLOW");
-      t.receipt = [swap(PM, 5n, -100n), hidden, moved];
       const r = await check();
       expect(r).toMatchObject({ verdict: "WARN", trade: { canSell: true } });
       expect(codes(r)[0]).toBe("MARKET_NOT_TESTED");
