@@ -447,7 +447,7 @@ export async function checkToken(
         `In one of its markets buying and selling it cost ${percent(inMarket.otherLost)} in our test. Look at which market you use.`,
       );
     // Without a confirmed sale there is no market to try, and that has a warning of its own.
-    if (market.quote && !plainCounts && !trade)
+    if (inMarket.thin || (market.quote && !plainCounts && !trade))
       add(
         "THIN_MARKET",
         unlessKnown("warn"),
@@ -466,7 +466,7 @@ export async function checkToken(
         "MARKET_NOT_TESTED",
         unlessKnown("warn"),
         inMarket.untested
-          ? "One of its markets runs code of its own, and we could not try a trade there."
+          ? "We could not try a trade in one of its markets, so we don’t know what happens there."
           : "We could not find out which Uniswap v4 market it trades in, so we could not try a trade there.",
       );
   }
@@ -645,11 +645,16 @@ interface Place {
   /** The other coin of a v2 or v3 market. Null: Uniswap v4, where all markets share one address. */
   quote: Address | null;
 }
+interface Market {
+  pool: PoolKey;
+  /** In millionths of what `realMoney` says. */
+  depth: bigint;
+}
 interface Sales {
   /** When the newest one happened. */
   at: number;
   /** The Uniswap v4 markets it was traded in, the deepest first. */
-  pools: PoolKey[];
+  pools: Market[];
 }
 
 /** One check may ask for this much and no more, however a token fills its transactions. */
@@ -733,9 +738,7 @@ async function findSales(
     ? null
     : {
         at,
-        pools: [...markets.values()]
-          .sort((x, y) => (x.depth < y.depth ? 1 : x.depth > y.depth ? -1 : 0))
-          .map((x) => x.pool),
+        pools: [...markets.values()].sort((x, y) => (x.depth < y.depth ? 1 : x.depth > y.depth ? -1 : 0)),
       };
 }
 
@@ -759,8 +762,10 @@ interface MarketTest {
   otherLost: number;
   /** We had the money, and still could not buy it in any of them. */
   refused: boolean;
-  /** One of them runs code of its own, and we got nowhere with it. */
+  /** We got nowhere with one of them. */
   untested: boolean;
+  /** The main one holds next to nothing. */
+  thin: boolean;
 }
 
 /**
@@ -772,17 +777,18 @@ async function tryMarkets(
   reads: TokenReads,
   o: TokenOptions,
   token: Address,
-  pools: PoolKey[],
+  markets: Market[],
   /** Most of it is in a plain v2 or v3 market, so none of these is the main one. */
   aside: boolean,
 ): Promise<MarketTest> {
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
   const own = (p: PoolKey) => BigInt(p.hooks) !== 0n;
-  const done: { pool: PoolKey; lost: number | null }[] = [];
+  const pools = markets.map((m) => m.pool);
+  const done: (Market & { lost: number | null })[] = [];
   let tried = false;
   let untested = false;
   let trades = 0;
-  for (const pool of pools) {
+  for (const { pool, depth } of markets) {
     const other = same(pool.currency0, token) ? pool.currency1 : pool.currency0;
     const unit = realMoney(o, other);
     // A few dollars: small enough for a small market.
@@ -791,8 +797,9 @@ async function tryMarkets(
       tried = true;
       trades++;
     }
-    if (got?.bought) done.push({ pool, lost: got.lost });
-    else if (own(pool)) untested = true;
+    if (got?.bought) done.push({ pool, depth, lost: got.lost });
+    // A plain market against a coin that we don't know is no concern, as long as there is a better one.
+    else if (own(pool) || unit !== null) untested = true;
   }
   const main = aside ? undefined : done[0];
   const others = aside ? done : done.slice(1);
@@ -802,6 +809,7 @@ async function tryMarkets(
     otherBlocks: others.some((x) => x.lost === null),
     otherLost: Math.max(0, ...others.map((x) => x.lost ?? 0)),
     refused: tried && done.length === 0,
-    untested,
+    untested: untested || (!aside && pools.length > 0 && done.length === 0),
+    thin: main !== undefined && main.depth < 1_000_000n,
   };
 }

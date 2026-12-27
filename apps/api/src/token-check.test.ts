@@ -152,7 +152,13 @@ const reads: TokenReads = {
   trade: async (pool, _token, spend) => (asked.spent.push(spend), t.trades(pool.hooks)),
 };
 /** What the market writes down about a trade: the amounts of its two coins, seen from the trader. */
-const swap = (address: Address, amount0: bigint, amount1: bigint, price = 0n, liquidity = 0n) => ({
+const swap = (
+  address: Address,
+  amount0: bigint,
+  amount1: bigint,
+  price = 2n ** 96n,
+  liquidity = 10n ** 18n,
+) => ({
   address,
   topics: [V4_SWAP, word(77n)] as Hex[],
   data: encodeAbiParameters(parseAbiParameters("int128, int128, uint160, uint128"), [
@@ -324,10 +330,12 @@ describe("a token before you buy it", () => {
       expect(codes(r)[0]).toBe("MARKET_BLOCKS_SALE");
     });
 
-    it("warns about code that it could not test, and not about plain markets", async () => {
+    it("warns about markets that it could not test", async () => {
       // Traded against a coin that we do not know: nothing to pay with.
       Object.assign(t, { pool: { ...t.pool!, currency0: at(0xf3) } });
-      expect(await check()).toMatchObject({ verdict: "ALLOW", market: { ownCode: false }, trade: null });
+      const plain = await check();
+      expect(plain).toMatchObject({ verdict: "WARN", market: { ownCode: false }, trade: null });
+      expect(codes(plain)[0]).toBe("MARKET_NOT_TESTED");
       own();
       const r = await check();
       expect(r).toMatchObject({ verdict: "WARN", market: { ownCode: true }, trade: null });
@@ -347,7 +355,7 @@ describe("a token before you buy it", () => {
       const markets = [SMALL, DEEP].map((hooks) => ({ ...t.pool!, hooks }));
       const Q96 = 2n ** 96n;
       t.receipt = [1n, 2n].map((id) => ({
-        ...swap(PM, 5n, -100n, Q96, id === 1n ? 10n ** 12n : 10n ** 15n),
+        ...swap(PM, 5n, -100n, Q96, id === 1n ? 10n ** 17n : 10n ** 18n),
         topics: [V4_SWAP, word(id)],
       }));
       const poolOf = vi.spyOn(reads, "poolOf").mockImplementation(async (id) => markets[Number(id) - 1]!);
@@ -388,7 +396,7 @@ describe("a token before you buy it", () => {
       const DEEP = at(0xf9);
       const markets = [1, 2, 3, 4].map((n) => ({ ...t.pool!, hooks: n === 4 ? DEEP : at(0xf0 + n) }));
       t.receipt = [1n, 2n, 3n, 4n].map((id) => ({
-        ...swap(PM, 5n, -100n, 2n ** 96n, id === 4n ? 10n ** 15n : 10n ** 12n),
+        ...swap(PM, 5n, -100n, 2n ** 96n, id === 4n ? 10n ** 18n : 10n ** 17n),
         topics: [V4_SWAP, word(id)],
       }));
       const poolOf = vi.spyOn(reads, "poolOf").mockImplementation(async (id) => markets[Number(id) - 1]!);
@@ -399,6 +407,8 @@ describe("a token before you buy it", () => {
     });
 
     it("warns about a market with almost nothing in it", async () => {
+      t.receipt = [swap(PM, 5n, -100n, 2n ** 96n, 10n ** 15n)];
+      expect(codes(await check())).toContain("THIN_MARKET");
       Object.assign(t, { v3: true, v3Money: 10n ** 15n, receipt: [] });
       t.balances.set(V3.toLowerCase(), 10n ** 9n);
       const r = await check();
